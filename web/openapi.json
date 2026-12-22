@@ -1,0 +1,1715 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "11Deploy panel API",
+    "version": "1.0.0",
+    "description": "Internal interface for one trusted operator. This reference is read-only. The API follows the installed panel version. Use the CLI for unattended work.\n\nForward the VPS loopback port over SSH and open the local panel. Every POST requires the exact Origin and X-11Deploy headers. Pair the browser first. Keep session IDs and repository credentials on the private host or your own paired browser. Errors are plain text."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:11911",
+      "description": "Private SSH tunnel on your computer"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Session"
+    },
+    {
+      "name": "Host"
+    },
+    {
+      "name": "GitHub"
+    },
+    {
+      "name": "Sites"
+    }
+  ],
+  "paths": {
+    "/api/pair": {
+      "post": {
+        "operationId": "pair",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Pair a browser",
+        "description": "Send an empty request without Authorization. Run `11deploy approve CODE` on the VPS. Poll status with the returned bearer ID to activate. Only approve a browser you control.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pairing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The combined limit of 32 pending and approved sessions has been reached. End a session or wait for expiry.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required host state or service is unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ]
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "Session"
+        ],
+        "summary": "End the session",
+        "description": "Invalidates this session immediately. Discard the local ID.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Check panel health",
+        "description": "Returns the running version as text if the state is readable and the gateway container is running. Individual site health is reported separately.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required host state or service is unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "post": {
+        "operationId": "status",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Read host and site status",
+        "description": "Read before making changes. Site fields are case-sensitive. Use Release as base and Previous as previous for a rollback.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required host state or service is unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ]
+      }
+    },
+    "/api/progress": {
+      "post": {
+        "operationId": "progress",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Read the current operation",
+        "description": "Returns a JSON string with the current stage or an empty string when idle.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ]
+      }
+    },
+    "/api/updates": {
+      "post": {
+        "operationId": "updates",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Read or change automatic updates",
+        "description": "Omit the body to read. Form limit 256 bytes. Pausing skips future scheduled runs without interrupting a current update or GitHub deployment.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not read or change the update preference.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/check": {
+      "post": {
+        "operationId": "github_check",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "Check a repository",
+        "description": "Resolve the branch and current commit before deployment. Send exactly application/json, up to 8192 bytes.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "private": {
+                      "type": "boolean"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "description": "GitHub owner/repository or HTTPS repository URL.",
+                    "example": "example/studio"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "description": "Defaults to the repository default branch."
+                  }
+                },
+                "required": [
+                  "repo"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/connect": {
+      "post": {
+        "operationId": "github_connect",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "Connect a GitHub account",
+        "description": "Use a fine-grained read token for selected repositories. All paired operators share the saved connection. Host-managed credentials take precedence. Send exactly application/json, up to 8192 bytes.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Repository"
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 16,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/repos": {
+      "post": {
+        "operationId": "github_repos",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "List private repositories",
+        "description": "Pages contain up to 30 repositories. Continue while more is true. Send exactly application/json, up to 8192 bytes.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Repository"
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "page"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/disconnect": {
+      "post": {
+        "operationId": "github_disconnect",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "Disconnect GitHub",
+        "description": "Removes the panel-managed connection. Running sites stay online. Private rebuilds require access. Send exactly application/json, up to 8192 bytes.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "description": "Current githubVersion from status."
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deploy": {
+      "post": {
+        "operationId": "deploy",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Deploy a site",
+        "description": "For github supply repo and optional branch, build and auto. For image supply image and port. For static send a multipart file. Maximum total request size is 32 MiB. Pass base when updating and baseAuto for an existing GitHub site. Confirm the active release with status after a timeout.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Deployment"
+              },
+              "example": {
+                "name": "studio",
+                "domain": "studio.example.com",
+                "type": "github",
+                "repo": "example/studio",
+                "branch": "main",
+                "auto": "on"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Deployment"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/redeploy": {
+      "post": {
+        "operationId": "redeploy",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Redeploy from GitHub",
+        "description": "Fetch the latest commit of the configured branch using the saved settings.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Site identifier.",
+                    "pattern": "^[a-z][a-z0-9-]{0,30}$"
+                  },
+                  "base": {
+                    "type": "string",
+                    "description": "Use the current Release from /api/status. Omit for a new site."
+                  }
+                },
+                "required": [
+                  "name",
+                  "base"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auto": {
+      "post": {
+        "operationId": "auto",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Set automatic deployment",
+        "description": "Toggle GitHub updates. Refresh status if the current selection has changed.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Site identifier.",
+                    "pattern": "^[a-z][a-z0-9-]{0,30}$"
+                  },
+                  "base": {
+                    "type": "string",
+                    "description": "Use the current Release from /api/status. Omit for a new site."
+                  },
+                  "baseAuto": {
+                    "type": "string",
+                    "description": "For an existing GitHub site, send the current GitHub.auto value. Treat an omitted flag as false.",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "auto": {
+                    "type": "string",
+                    "description": "Enable or pause checks of the selected branch every five minutes.",
+                    "enum": [
+                      "on",
+                      "off"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "base",
+                  "baseAuto",
+                  "auto"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backup": {
+      "post": {
+        "operationId": "backup",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Back up a site",
+        "description": "Write a local backup on the VPS. Check Backups in status and keep an off-host copy.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Site identifier.",
+                    "pattern": "^[a-z][a-z0-9-]{0,30}$"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rollback": {
+      "post": {
+        "operationId": "rollback",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Restore the previous release",
+        "description": "Requires the two release IDs from the latest status. A rollback pauses automatic GitHub deployments. Database contents and uploaded files remain in place.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Pair again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Site identifier.",
+                    "pattern": "^[a-z][a-z0-9-]{0,30}$"
+                  },
+                  "base": {
+                    "type": "string",
+                    "description": "Use the current Release from /api/status. Omit for a new site."
+                  },
+                  "previous": {
+                    "type": "string",
+                    "description": "Previous release ID."
+                  }
+                },
+                "required": [
+                  "name",
+                  "base",
+                  "previous"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Use id from the terminal-approved pairing. Sessions last eight hours from activation or until sign-out or restart."
+      }
+    },
+    "schemas": {
+      "GitHubSource": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "GitHub owner/repository or HTTPS repository URL.",
+            "example": "example/studio"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Defaults to the repository default branch."
+          },
+          "directory": {
+            "type": "string",
+            "description": "Project folder relative to the repository root."
+          },
+          "build": {
+            "type": "string",
+            "description": "Omit for automatic detection.",
+            "enum": [
+              "static",
+              "npm",
+              "dockerfile"
+            ]
+          },
+          "output": {
+            "type": "string",
+            "description": "Build output folder for npm projects."
+          },
+          "id": {
+            "type": "integer"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "auto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo"
+        ]
+      },
+      "Site": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "description": "Site identifier.",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+          },
+          "Domain": {
+            "type": "string"
+          },
+          "Port": {
+            "type": "integer"
+          },
+          "Healthy": {
+            "type": "boolean"
+          },
+          "Image": {
+            "type": "string"
+          },
+          "Health": {
+            "type": "string"
+          },
+          "Release": {
+            "type": "string"
+          },
+          "Previous": {
+            "type": "string",
+            "description": "Empty if rollback is unavailable."
+          },
+          "Created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Commit": {
+            "type": "string"
+          },
+          "PreviousCommit": {
+            "type": "string"
+          },
+          "Blocked": {
+            "type": "string"
+          },
+          "Data": {
+            "type": "boolean"
+          },
+          "Postgres": {
+            "type": "boolean"
+          },
+          "Backups": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "GitHub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "Name",
+          "Domain",
+          "Release",
+          "Healthy"
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "description": "Site identifier.",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+          },
+          "Action": {
+            "type": "string"
+          },
+          "Commit": {
+            "type": "string"
+          },
+          "Release": {
+            "type": "string"
+          },
+          "Error": {
+            "type": "string"
+          },
+          "Time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "gateway": {
+            "type": "boolean"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Site"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            }
+          },
+          "job": {
+            "type": "string"
+          },
+          "githubAccess": {
+            "type": "string",
+            "enum": [
+              "none",
+              "host",
+              "panel"
+            ]
+          },
+          "githubVersion": {
+            "type": "string",
+            "description": "Present for a saved panel connection."
+          }
+        },
+        "required": [
+          "version",
+          "sites",
+          "gateway",
+          "githubAccess"
+        ]
+      },
+      "Repository": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "default_branch": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Present when configured. The preference alone does not verify timer activation."
+          }
+        },
+        "required": [
+          "version",
+          "configured"
+        ]
+      },
+      "Pairing": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Approve this code over SSH within three minutes."
+          },
+          "id": {
+            "type": "string",
+            "description": "Private session ID. Never paste it into a public website."
+          }
+        },
+        "required": [
+          "code",
+          "id"
+        ]
+      },
+      "Deployment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Site identifier.",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Hostname only. Keep the existing hostname when replacing a site."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "github",
+              "static",
+              "image"
+            ]
+          },
+          "base": {
+            "type": "string",
+            "description": "Use the current Release from /api/status. Omit for a new site."
+          },
+          "baseAuto": {
+            "type": "string",
+            "description": "For an existing GitHub site, send the current GitHub.auto value. Treat an omitted flag as false.",
+            "enum": [
+              "true",
+              "false"
+            ]
+          },
+          "health": {
+            "type": "string",
+            "description": "HTTP path returning 2xx.",
+            "default": "/"
+          },
+          "repo": {
+            "type": "string",
+            "description": "GitHub owner/repository or HTTPS repository URL.",
+            "example": "example/studio"
+          },
+          "branch": {
+            "type": "string",
+            "description": "Defaults to the repository default branch."
+          },
+          "directory": {
+            "type": "string",
+            "description": "Project folder relative to the repository root."
+          },
+          "build": {
+            "type": "string",
+            "description": "Omit for automatic detection.",
+            "enum": [
+              "static",
+              "npm",
+              "dockerfile"
+            ]
+          },
+          "output": {
+            "type": "string",
+            "description": "Build output folder for npm projects."
+          },
+          "repoID": {
+            "type": "string",
+            "description": "Expected numeric repository ID.",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "auto": {
+            "type": "string",
+            "description": "Enable or pause checks of the selected branch every five minutes.",
+            "enum": [
+              "on",
+              "off"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "description": "Trusted Docker image with tag or digest."
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "Required for an image or when no unique HTTP port can be inferred."
+          },
+          "file": {
+            "type": "string",
+            "description": "HTML or ZIP with a root index.html. Use multipart for static sites.",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "name",
+          "domain",
+          "type"
+        ]
+      }
+    },
+    "parameters": {
+      "Origin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "http://127.0.0.1:11911"
+          ]
+        }
+      },
+      "X-11Deploy": {
+        "name": "X-11Deploy",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        }
+      }
+    }
+  }
+}

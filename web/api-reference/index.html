@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>11Deploy panel API</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/guide.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="Main">
+          <a href="/"
+            ><img src="/mark.svg" width="26" height="26" alt="" /><span
+              >11Deploy</span
+            ></a
+          ><a href="/docs/">Setup</a
+          ><a href="/api-reference/" aria-current="page">API</a>
+        </nav>
+        <h1>Panel API</h1>
+        <p>
+          The internal HTTP interface used by the current panel. Keep it on
+          loopback. Use the CLI for unattended work.
+        </p>
+      </div>
+    </header>
+    <main class="wrap">
+      <aside aria-label="On this page">
+        <a href="/openapi.json" download>OpenAPI 3.1 ↓</a
+        ><a
+          href="https://11sys.co/11deploy/reference"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Scalar reference ↗</a
+        ><a href="#session">Authentication</a
+        ><a href="#status">Status &amp; settings</a><a href="#sites">Sites</a
+        ><a href="#github">GitHub</a><a href="#errors">Errors</a>
+      </aside>
+      <article>
+        <section id="session">
+          <h2>Authenticate locally</h2>
+          <p>
+            Use <code>http://127.0.0.1:11911</code> through the
+            <a href="/docs/#connect">SSH tunnel</a>. The API follows the panel
+            version and may change. All API routes below use POST. Include these
+            headers on each request.
+          </p>
+          <pre><code>Origin: http://127.0.0.1:11911
+X-11Deploy: 1
+Authorization: Bearer &lt;session-id&gt;</code></pre>
+          <p>
+            Omit Authorization only for <code>/api/pair</code>. It returns JSON
+            fields <code>code</code> and <code>id</code>. Run
+            <code>11deploy approve CODE</code> on the VPS within three minutes.
+            Use the returned id as the bearer value for
+            <code>/api/status</code>. Keep it private. The session lasts eight
+            hours from activation, or until restart or <code>/api/logout</code>.
+          </p>
+        </section>
+        <section id="status">
+          <h2>Status and settings</h2>
+          <p>
+            <code>GET /healthz</code> is the standalone health check. It returns
+            the installed version as plain text when host state is readable and
+            the gateway is running, or HTTP 503 otherwise.
+          </p>
+          <pre><code>curl -fsS http://127.0.0.1:11911/healthz</code></pre>
+          <p>
+            <code>/api/status</code> returns <code>version</code>,
+            <code>sites</code>, <code>gateway</code>, <code>public</code>,
+            <code>port</code>, <code>activity</code>, <code>job</code>,
+            <code>githubAccess</code> and, for a saved panel connection,
+            <code>githubVersion</code>. Site fields include <code>Name</code>,
+            <code>Domain</code>, <code>Healthy</code>, <code>Release</code>,
+            <code>Previous</code> and optional <code>GitHub</code>.
+          </p>
+          <p>
+            <code>/api/progress</code> returns the current stage as a JSON
+            string. <code>/api/updates</code> returns <code>version</code>,
+            <code>configured</code> and, if configured, the scheduled update
+            preference <code>enabled</code>. Send a form with
+            <code>enabled=true</code> or <code>enabled=false</code> to change
+            it. Confirm timer activation separately on the host.
+          </p>
+        </section>
+        <section id="sites">
+          <h2>Deploy and manage sites</h2>
+          <p>
+            Send form fields as
+            <code>application/x-www-form-urlencoded</code> or
+            <code>multipart/form-data</code>. Successful writes return JSON
+            <code>true</code>. Read the latest status before editing. Use
+            <code>Release</code> as <code>base</code> and the current
+            <code>GitHub.auto</code> as <code>baseAuto</code> (true or false,
+            default false) for GitHub changes.
+          </p>
+          <p>
+            <code>/api/deploy</code> takes <code>name</code>,
+            <code>domain</code>, <code>type</code> and optional
+            <code>health</code>. A new site omits base. For example, this is a
+            form body for a public-mode VPS.
+          </p>
+          <pre><code>name=studio&amp;domain=studio.example.com&amp;type=github&amp;repo=example%2Fstudio&amp;branch=main&amp;auto=on</code></pre>
+          <ul>
+            <li>
+              <b>github</b> accepts <code>repo</code>, optional
+              <code>repoID</code>, <code>branch</code>, <code>directory</code>,
+              <code>build</code> (static, npm, dockerfile or empty for
+              detection), <code>output</code>, <code>port</code> and
+              <code>auto=on</code>.
+            </li>
+            <li>
+              <b>static</b> takes multipart <code>file</code> with HTML or ZIP.
+              Total request limit is 32 MiB.
+            </li>
+            <li>
+              <b>image</b> takes <code>image</code> and <code>port</code>.
+            </li>
+          </ul>
+          <p>
+            <code>/api/redeploy</code> takes name and base.
+            <code>/api/auto</code> takes name, base, baseAuto and
+            <code>auto=on</code> or <code>auto=off</code>.
+            <code>/api/backup</code> takes name.
+            <code>/api/rollback</code> takes name, base and
+            <code>previous</code> from Previous. Rollback pauses auto deploy and
+            leaves shared data in place.
+          </p>
+        </section>
+        <section id="github">
+          <h2>GitHub connection</h2>
+          <p>
+            Send exactly <code>Content-Type: application/json</code>. Bodies are
+            limited to 8192 bytes. <code>/api/github/check</code> accepts repo
+            and optional branch. <code>/api/github/repos</code> accepts page
+            starting at 1. <code>/api/github/connect</code> takes token.
+            <code>/api/github/disconnect</code> takes version from
+            githubVersion. Host-managed credentials cannot be changed here.
+          </p>
+        </section>
+        <section id="errors">
+          <h2>Error handling</h2>
+          <p>
+            Errors use plain text. A 400 indicates invalid input or a failed
+            operation. For 401, pair again. For 403, check the host, origin,
+            headers and terminal approval. For 409, wait for active work and
+            refresh state. For 429, wait for outstanding pairing requests to
+            expire. Check status before retrying a write.
+          </p>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>

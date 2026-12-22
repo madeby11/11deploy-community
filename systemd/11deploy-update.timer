@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for signed 11Deploy updates
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

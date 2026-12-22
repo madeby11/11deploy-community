@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <title>11Deploy · Sites</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="#sites" aria-label="11Deploy home">
+          <img src="/mark.svg" width="26" height="26" alt="" />
+          <span>11Deploy</span></a
+        >
+        <nav hidden aria-label="Main">
+          <a href="#sites">Sites</a>
+          <a href="#activity">Activity</a>
+          <a href="#backups">Backups</a>
+          <a href="#github">GitHub</a>
+          <a href="/docs/">Docs</a>
+        </nav>
+        <div class="right">
+          <span id="scope" hidden></span>
+          <button
+            id="theme"
+            class="iconButton"
+            aria-label="Switch theme"
+            title="Switch theme"
+            data-icon="moon"
+          ></button>
+          <button
+            hidden
+            id="signout"
+            aria-label="Sign out"
+            title="Sign out"
+            data-icon="exit"
+          >
+            <span>Sign out</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section id="login" hidden>
+        <div class="wrap intro">
+          <div>
+            <h1>Connect this browser</h1>
+            <p>
+              Run this command in the terminal on your 11Deploy host. Only
+              approve a code shown in your own browser.
+            </p>
+            <div class="command">
+              <code id="code"></code
+              ><button
+                data-icon="copy"
+                id="copy"
+                class="iconButton"
+                title="Copy command"
+                aria-label="Copy command"
+              ></button>
+            </div>
+            <p class="small" id="waiting" role="status">
+              Waiting for approval · Code valid for 3 minutes
+            </p>
+            <button id="again" hidden>Request new code</button>
+            <a href="/docs/" class="guideLink">Setup guide →</a>
+          </div>
+          <img
+            class="cloud"
+            width="384"
+            height="256"
+            src="/server.svg"
+            alt=""
+          />
+        </div>
+      </section>
+      <section id="dashboard" hidden>
+        <div id="overview">
+          <div class="band">
+            <div class="wrap">
+              <div class="row heading">
+                <div>
+                  <h1 id="title">Sites</h1>
+                  <p id="sub"></p>
+                </div>
+                <img
+                  class="cloud"
+                  id="scene"
+                  width="384"
+                  height="256"
+                  src="/server.svg"
+                  alt=""
+                />
+              </div>
+              <div class="summary" id="summary">
+                <div id="metrics"></div>
+                <button class="primary" id="add" data-icon="plus">
+                  New site
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="wrap">
+            <div id="job" role="status" hidden></div>
+            <div class="listing">
+              <div class="row toolbar">
+                <label class="search" data-icon="search"
+                  ><input
+                    type="search"
+                    id="search"
+                    autocomplete="off"
+                    placeholder="Search sites"
+                    aria-label="Search sites or domains"
+                /></label>
+                <div class="row">
+                  <select aria-label="Filter by health" id="healthFilter">
+                    <option value="">All sites</option>
+                    <option value="healthy">Healthy</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                  <span id="updated" class="small"></span
+                  ><button
+                    id="refresh"
+                    class="iconButton"
+                    data-icon="reload"
+                    title="Refresh"
+                    aria-label="Refresh"
+                  ></button>
+                </div>
+              </div>
+              <div id="list"></div>
+            </div>
+          </div>
+        </div>
+        <section id="workspace" hidden>
+          <div class="band">
+            <div class="wrap">
+              <a id="back" href="#sites" data-icon="arrow">Sites</a>
+              <div class="pageHeading">
+                <h1 id="heading" tabindex="-1"></h1>
+                <div id="headingExtra"></div>
+              </div>
+            </div>
+          </div>
+          <div class="wrap">
+            <form id="deploy" hidden class="split">
+              <div class="sheet">
+                <h2 data-icon="box">Project source</h2>
+                <input type="hidden" name="repoID" />
+                <input name="baseAuto" type="hidden" />
+                <input name="base" type="hidden" />
+                <fieldset class="sources">
+                  <legend>Source</legend>
+                  <label
+                    ><input
+                      type="radio"
+                      name="type"
+                      value="github"
+                      checked
+                    /><span data-icon="github">GitHub</span></label
+                  >
+                  <label
+                    ><input type="radio" name="type" value="static" /><span
+                      data-icon="up"
+                      >Upload</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="type" value="image" /><span
+                      data-icon="box"
+                      >Docker</span
+                    ></label
+                  >
+                </fieldset>
+                <div id="github">
+                  <div class="privateLink">
+                    <span data-icon="lock">Private repository?</span
+                    ><a id="browse" href="#github">Connect GitHub</a>
+                  </div>
+                  <label for="repo">GitHub repository</label>
+                  <div class="checkline">
+                    <input
+                      id="repo"
+                      name="repo"
+                      aria-label="GitHub repository"
+                      placeholder="github.com/owner/repository"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                    <button type="button" id="checkRepo">Check access</button>
+                  </div>
+                  <small id="verified" role="status"
+                    >Use a trusted repository URL or owner/repo.</small
+                  >
+                </div>
+                <div id="static" hidden>
+                  <label
+                    >Website file<input
+                      name="file"
+                      type="file"
+                      accept=".html,.zip"
+                    />
+                    <small
+                      >HTML or ZIP with index.html at the root · Up to 32
+                      MiB</small
+                    ></label
+                  >
+                </div>
+                <div id="image" hidden>
+                  <label
+                    >Trusted Docker image<input
+                      name="image"
+                      placeholder="registry.example.com/app:v1"
+                      spellcheck="false"
+                    />
+                    <small
+                      >Use a fixed tag or digest. Cached images are
+                      reused.</small
+                    ></label
+                  >
+                </div>
+                <h2 class="divider" data-icon="sites">Site details</h2>
+                <div class="columns">
+                  <label
+                    >Site name<input
+                      name="name"
+                      required
+                      maxlength="31"
+                      pattern="[a-z][a-z0-9\-]*"
+                      placeholder="studio"
+                  /></label>
+                  <label
+                    >Domain<input
+                      name="domain"
+                      required
+                      placeholder="studio.localhost"
+                      spellcheck="false"
+                  /></label>
+                </div>
+                <label id="automatic"
+                  ><span
+                    >Auto deploy<small
+                      >Check for new commits every 5 minutes.</small
+                    ></span
+                  ><input type="checkbox" name="auto" role="switch"
+                /></label>
+                <details id="advanced">
+                  <summary>Deployment settings</summary>
+                  <div id="gitOptions">
+                    <div class="columns">
+                      <label
+                        >Branch<input
+                          name="branch"
+                          placeholder="Default branch"
+                      /></label>
+                      <label
+                        >Project folder<input
+                          name="directory"
+                          placeholder="Repository root"
+                      /></label>
+                    </div>
+                    <label
+                      >Build method<select name="build">
+                        <option value="">Auto detect</option>
+                        <option value="static">Static files</option>
+                        <option value="npm">npm · Static build</option>
+                        <option value="dockerfile">Dockerfile</option>
+                      </select>
+                      <small id="methodHelp"></small>
+                    </label>
+                    <label id="output" hidden
+                      >Output folder<input name="output" placeholder="dist"
+                    /></label>
+                  </div>
+                  <div class="columns">
+                    <label id="port"
+                      >HTTP port<input
+                        type="number"
+                        name="port"
+                        min="1"
+                        max="65535"
+                        placeholder="From Dockerfile"
+                    /></label>
+                    <label
+                      >Health check path<input
+                        name="health"
+                        required
+                        value="/"
+                        pattern="/[a-zA-Z0-9_.\/\-]*"
+                    /></label>
+                  </div>
+                </details>
+              </div>
+              <aside class="sheet side">
+                <h2 data-icon="up">Deployment</h2>
+                <dl id="preview"></dl>
+                <button
+                  id="submit"
+                  class="primary"
+                  type="submit"
+                  data-icon="up"
+                >
+                  Deploy site
+                </button>
+                <p class="small" id="safety"></p>
+              </aside>
+            </form>
+            <div id="details" hidden class="split"></div>
+            <div id="connection" class="split" hidden>
+              <section class="sheet">
+                <div id="setup">
+                  <h2 data-icon="lock">Connect private repositories</h2>
+                  <p>Choose which repositories this host can read.</p>
+                  <ol class="steps">
+                    <li>
+                      <a
+                        href="https://github.com/settings/personal-access-tokens/new"
+                        target="_blank"
+                        rel="noreferrer"
+                        class="external"
+                        data-icon="link"
+                        >Create a fine-grained token</a
+                      >
+                      in GitHub.
+                    </li>
+                    <li>
+                      Choose the repository owner, then select
+                      <b>Only select repositories</b> and pick the projects you
+                      trust.
+                    </li>
+                    <li>
+                      Set <b>Contents</b> to <b>Read-only</b> and generate the
+                      token.
+                    </li>
+                  </ol>
+                  <form id="connect" method="post" autocomplete="off">
+                    <label
+                      >GitHub token<input
+                        type="password"
+                        required
+                        minlength="16"
+                        maxlength="4096"
+                        id="token"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Paste your read token"
+                    /></label>
+                    <button type="submit" class="primary" data-icon="github">
+                      Connect GitHub
+                    </button>
+                  </form>
+                </div>
+                <div id="library" hidden>
+                  <div class="row">
+                    <h2 data-icon="lock">Private repositories</h2>
+                    <button
+                      id="reloadRepos"
+                      class="iconButton"
+                      aria-label="Refresh repositories"
+                      data-icon="reload"
+                    ></button>
+                  </div>
+                  <label class="search" data-icon="search"
+                    ><input
+                      id="repoSearch"
+                      type="search"
+                      placeholder="Filter loaded repositories"
+                      aria-label="Filter loaded repositories"
+                  /></label>
+                  <div id="repos"></div>
+                  <button id="loadMore" hidden>Load more</button>
+                  <small id="repoStatus" role="status"></small>
+                </div>
+              </section>
+              <aside class="sheet side">
+                <h2 data-icon="github">GitHub access</h2>
+                <p id="accessStatus"></p>
+                <p class="small">
+                  Every paired operator can deploy from the repositories this
+                  token can read. Only grant access to trusted code.
+                </p>
+                <button id="disconnect" hidden>Disconnect GitHub</button>
+                <div id="removeConfirm" hidden>
+                  <p>
+                    Remove this host’s saved token? Running sites stay online.
+                    Private updates will stop until you reconnect.
+                  </p>
+                  <div class="columns">
+                    <button id="keep">Cancel</button
+                    ><button id="remove" class="danger">Disconnect</button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+            <p id="progress" hidden role="status"></p>
+            <p id="error" role="alert"></p>
+          </div>
+        </section>
+      </section>
+      <div id="notice" hidden role="status"></div>
+    </main>
+  </body>
+</html>

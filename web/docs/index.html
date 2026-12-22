@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Set up 11Deploy</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/guide.css" />
+    <script defer src="/guide.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="Main">
+          <a href="/"
+            ><img src="/mark.svg" width="26" height="26" alt="" /><span
+              >11Deploy</span
+            ></a
+          ><a href="/docs/" aria-current="page">Setup</a
+          ><a href="/api-reference/">API</a>
+        </nav>
+        <h1>Set up your VPS</h1>
+        <p>
+          Connect to the panel, publish your first site and choose how 11Deploy
+          updates itself.
+        </p>
+      </div>
+    </header>
+    <main class="wrap">
+      <aside aria-label="On this page">
+        <a href="#connect">1. Connect</a><a href="#domain">2. Point a domain</a
+        ><a href="#deploy">3. Deploy a site</a><a href="#updates">4. Updates</a
+        ><a href="#recovery">5. Recovery</a
+        ><a href="#checks">Troubleshooting</a>
+      </aside>
+      <article>
+        <section id="connect">
+          <h2>Connect to the panel</h2>
+          <p>
+            Follow the
+            <a
+              href="https://github.com/madeby11/11deploy-community#install-on-linux"
+              >Linux installation guide</a
+            >
+            to build from source. Use a fresh host with at least 2 GiB RAM and
+            20 GiB disk. For builds, start with 2 cores, 4 GiB RAM and 40 GiB
+            disk.
+          </p>
+          <p>
+            Replace HOST with the VPS address and run this on your computer.
+            Leave the tunnel open.
+          </p>
+          <pre><code>ssh -N -L 11911:127.0.0.1:11911 root@HOST</code></pre>
+          <p>
+            In a second terminal, sign in with <code>ssh root@HOST</code>. Only
+            on an 11SYS one-click installation, check
+            <code>cloud-init status --wait</code> and
+            <code>cat /root/11sys-app.txt</code>. Keep the file private.
+          </p>
+          <p>
+            Open <a href="http://127.0.0.1:11911/">the local panel</a>. Run the
+            displayed approval command in the second terminal within three
+            minutes. Only approve your own browser. Keep port 11911 private.
+            Approval grants full operator access for eight hours, until sign-out
+            or until the panel restarts.
+          </p>
+        </section>
+        <section id="domain">
+          <h2>Point a domain</h2>
+          <p>
+            At your DNS provider, add an A record for a new hostname such as
+            <code>app.example.com</code> pointing to the VPS IPv4 address. Only
+            add an AAAA record if IPv6 reaches the same server. Keep TCP ports
+            80 and 443 open. UDP 443 enables HTTP/3.
+          </p>
+          <p>
+            Check the answer with <code>dig +short app.example.com</code>. Enter
+            just the hostname in the panel. Caddy requests the certificate
+            automatically. For a second website, add another hostname and create
+            another site. Each has its own release history.
+          </p>
+        </section>
+        <section id="deploy">
+          <h2>Publish your first site</h2>
+          <ol>
+            <li>
+              Open <b>Sites</b> and select a source. For subsequent sites, click
+              <b>New site</b>.
+            </li>
+            <li>
+              <b>GitHub</b> accepts a trusted repository URL or
+              <code>owner/repo</code>. For private code choose
+              <b>Connect GitHub</b>, grant a fine-grained token read-only
+              Contents access to selected repositories, then pick a project.
+              Every paired operator can use this connection.
+            </li>
+            <li>
+              <b>Upload</b> accepts HTML or a ZIP with
+              <code>index.html</code> at the root, up to 32 MiB. For
+              <b>Docker</b>, choose a trusted image, its internal HTTP port and
+              a path returning 2xx.
+            </li>
+            <li>
+              Confirm the site name and domain. In
+              <b>Deployment settings</b> choose the branch, project folder or
+              build method if needed. Select <b>Deploy site</b>. Open the domain
+              and check HTTPS from another network.
+            </li>
+          </ol>
+          <p>
+            Only deploy code you trust. Applications share the VPS with the
+            operator. Keep unrelated customers on separate hosts.
+          </p>
+        </section>
+        <section id="updates">
+          <h2>Choose how updates work</h2>
+          <p>
+            <b>Site updates.</b> For a GitHub site, <b>Auto deploy</b> checks
+            the selected branch every five minutes. Use <b>Manage</b> to pause
+            or enable it. 11Deploy checks the new release before switching
+            traffic and tries to restore the previous route if a check fails
+            after the switch.
+          </p>
+          <p>
+            <b>11Deploy updates.</b> One-click installations check the signed
+            stable channel daily between 04:15 and 04:45 host time. An overdue
+            timer may run at boot. The updater backs up each site before
+            replacing the program. If the new panel fails its health check, the
+            updater tries to restore the previous binary. It skips the same
+            failed package on later runs. Check the service log and fix the
+            cause before using <code>11deploy update --retry</code>. Reconnect
+            after a restart.
+          </p>
+          <div class="settings">
+            <p id="update-status" role="status">
+              Open Docs in your paired panel to manage automatic updates.
+            </p>
+            <button hidden id="update-toggle" type="button"></button>
+          </div>
+          <p>
+            Pausing skips future scheduled runs. It leaves active updates and
+            GitHub deployments alone. To check the timer or apply a signed
+            update manually on the host, run
+          </p>
+          <pre><code>systemctl status 11deploy-update.timer
+11deploy update --check
+11deploy update</code></pre>
+        </section>
+        <section id="recovery">
+          <h2>Recover a site</h2>
+          <p>
+            Under <b>Manage</b>, select <b>Back up now</b> before a risky
+            change. <b>Roll back</b> restores the preceding release and pauses
+            automatic deployments. Changes to databases and uploaded files
+            remain. Nightly backups run at 03:15 host time and stay on this VPS.
+            Monitor disk space and keep a protected off-host copy.
+          </p>
+          <p>
+            To restore a backup, use a new name and hostname. Replace BACKUP_DIR
+            with the directory printed by the backup command. For a database
+            site, append its protected environment file path.
+          </p>
+          <pre><code>11deploy backup studio
+11deploy restore BACKUP_DIR studio-check check.example.com</code></pre>
+        </section>
+        <section id="checks">
+          <h2>Check the installation</h2>
+          <pre><code>11deploy version
+11deploy list
+curl -fsS http://127.0.0.1:11911/healthz
+systemctl status 11deploy 11deploy-backup.timer
+journalctl -u 11deploy-update.service -n 30</code></pre>
+          <p>
+            If an 11SYS one-click installation fails on first boot, inspect
+            <code>/var/log/11sys-app.log</code> on the server. Correct the
+            failure before retrying
+            <code>/usr/local/lib/11sys/app-install.sh</code>. Never bypass
+            signature checks. Do not share logs containing private data.
+          </p>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>

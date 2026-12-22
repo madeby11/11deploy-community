@@ -1,0 +1,14 @@
+[Unit]
+Description=Install a verified 11Deploy update
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=!/etc/11deploy/paused
+ConditionPathExists=/etc/11deploy/release.pub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/11deploy update
+UMask=0077
+TimeoutStartSec=infinity
+PrivateTmp=yes

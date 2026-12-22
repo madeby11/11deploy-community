@@ -1,0 +1,15 @@
+[Unit]
+Description=11Deploy local management panel
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/bin/11deploy serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

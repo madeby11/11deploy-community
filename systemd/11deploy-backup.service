@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up 11Deploy sites
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/11deploy backup-all
+UMask=0077
+TimeoutStartSec=infinity

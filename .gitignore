@@ -1,0 +1,11 @@
+/11deploy
+/dist/
+.env*
+*.key
+*.pem
+*.dump
+*.tar*
+.DS_Store
+
+github.token
+github-panel.token

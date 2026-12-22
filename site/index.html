@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>11Deploy · Websites on your VPS</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/guide.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="Main">
+          <a href="/"
+            ><img src="/mark.svg" width="26" height="26" alt="" /><span
+              >11Deploy</span
+            ></a
+          ><a href="/docs/">Setup</a><a href="/api-reference/">API</a>
+        </nav>
+        <div class="hero">
+          <div>
+            <h1>
+              Your sites,<br />
+              one VPS.
+            </h1>
+            <p>
+              Deploy from GitHub, upload a static site or run a Docker image.
+              Give each site a domain and let 11Deploy handle HTTPS.
+            </p>
+            <a class="action" href="/docs/">Set up 11Deploy →</a>
+            <a href="/api-reference/">Panel API</a>
+          </div>
+          <img width="384" height="256" src="/server.svg" alt="" />
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <aside>
+        <a href="#source">Project sources</a><a href="#releases">Deployments</a
+        ><a href="#control">Access</a>
+      </aside>
+      <article>
+        <section id="source">
+          <h2>Start with a repository</h2>
+          <p>
+            Choose a public project or grant read access to selected private
+            repositories. Pick the branch and enable automatic deployment to
+            check for changes every five minutes.
+          </p>
+        </section>
+        <section id="releases">
+          <h2>Switch traffic after a health check</h2>
+          <p>
+            Keep the current release serving requests while the next one starts.
+            Roll back to the previous release from the panel. Local backups
+            cover persistent data separately.
+          </p>
+        </section>
+        <section id="control">
+          <h2>Keep the panel private</h2>
+          <p>
+            Connect over an SSH tunnel and approve the browser from your
+            terminal. Use a dedicated VPS for sites you trust.
+            <a href="/docs/#connect">Read the setup guide</a>.
+          </p>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>
