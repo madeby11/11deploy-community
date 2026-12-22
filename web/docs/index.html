@@ -46,6 +46,28 @@
             20 GiB disk. For builds, start with 2 cores, 4 GiB RAM and 40 GiB
             disk.
           </p>
+          <h3>HTTPS with an administrator account</h3>
+          <p>
+            For a public gateway, point a dedicated, unused DNS name to the VPS.
+            Replace the username and hostname below and run this once on the
+            server.
+          </p>
+          <pre><code>sudo 11deploy admin operator panel.example.com</code></pre>
+          <p>
+            Enter a unique 15–256 character password when prompted. After Caddy
+            issues the certificate, open your HTTPS panel domain and sign in.
+            Keep port 11911 private.
+          </p>
+          <p>
+            Under <b>Sites → Passkeys</b>, confirm your password and choose
+            <b>Add passkey</b>. You can then sign in directly with a verified
+            device. <b>Remove all passkeys</b> also ends other HTTPS sessions.
+            For recovery,
+            <code>sudo 11deploy admin reset operator panel.example.com</code>
+            replaces the account and clears its passkeys.
+            <code>sudo 11deploy admin off</code> disables HTTPS panel access.
+          </p>
+          <h3>Private SSH tunnel (default)</h3>
           <p>
             Replace HOST with the VPS address and run this on your computer.
             Leave the tunnel open.
@@ -63,6 +85,15 @@
             minutes. Only approve your own browser. Keep port 11911 private.
             Approval grants full operator access for eight hours, until sign-out
             or until the panel restarts.
+          </p>
+        </section>
+        <section id="usage">
+          <h2>Server usage</h2>
+          <p>
+            On <b>Sites</b>, the server row refreshes every five seconds while
+            visible. It shows CPU, one-minute load, memory, disk, uptime and
+            11Deploy process memory (RSS). CPU appears after two samples. A dash
+            means the reading is unavailable.
           </p>
         </section>
         <section id="domain">
@@ -92,7 +123,7 @@
               <code>owner/repo</code>. For private code choose
               <b>Connect GitHub</b>, grant a fine-grained token read-only
               Contents access to selected repositories, then pick a project.
-              Every paired operator can use this connection.
+              Every signed-in operator can use this connection.
             </li>
             <li>
               <b>Upload</b> accepts HTML or a ZIP with
@@ -133,7 +164,7 @@
           </p>
           <div class="settings">
             <p id="update-status" role="status">
-              Open Docs in your paired panel to manage automatic updates.
+              Open Docs in your signed-in panel to manage automatic updates.
             </p>
             <button hidden id="update-toggle" type="button"></button>
           </div>

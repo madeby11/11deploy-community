@@ -20,8 +20,8 @@
         </nav>
         <h1>Panel API</h1>
         <p>
-          The internal HTTP interface used by the current panel. Keep it on
-          loopback. Use the CLI for unattended work.
+          The internal HTTP interface used by the current panel. Keep port 11911
+          private. Use the CLI for unattended work.
         </p>
       </div>
     </header>
@@ -39,9 +39,19 @@
       </aside>
       <article>
         <section id="session">
-          <h2>Authenticate locally</h2>
+          <h2>Authenticate</h2>
           <p>
-            Use <code>http://127.0.0.1:11911</code> through the
+            On a configured HTTPS hostname use <code>POST /api/login</code> with
+            JSON fields <code>username</code> and <code>password</code> to
+            receive <code>id</code>. Alternatively use
+            <code>/api/passkey/begin</code> and
+            <code>/api/passkey/finish</code> for WebAuthn. These three requests
+            need no bearer. Use your exact HTTPS origin instead of the local
+            origin shown below. See OpenAPI for passkey registration and
+            revocation.
+          </p>
+          <p>
+            For SSH use <code>http://127.0.0.1:11911</code> through the
             <a href="/docs/#connect">SSH tunnel</a>. The API follows the panel
             version and may change. All API routes below use POST. Include these
             headers on each request.
@@ -50,8 +60,8 @@
 X-11Deploy: 1
 Authorization: Bearer &lt;session-id&gt;</code></pre>
           <p>
-            Omit Authorization only for <code>/api/pair</code>. It returns JSON
-            fields <code>code</code> and <code>id</code>. Run
+            Over SSH omit Authorization only for <code>/api/pair</code>. It
+            returns JSON fields <code>code</code> and <code>id</code>. Run
             <code>11deploy approve CODE</code> on the VPS within three minutes.
             Use the returned id as the bearer value for
             <code>/api/status</code>. Keep it private. The session lasts eight
@@ -61,7 +71,13 @@ Authorization: Bearer &lt;session-id&gt;</code></pre>
         <section id="status">
           <h2>Status and settings</h2>
           <p>
-            <code>GET /healthz</code> is the standalone health check. It returns
+            <code>POST /api/metrics</code> returns authenticated server usage.
+            CPU is a percentage, memory, disk and panel RSS use bytes, uptime
+            uses seconds and load is the one-minute average. Unavailable fields
+            are null.
+          </p>
+          <p>
+            <code>GET /healthz</code> is the loopback health check. It returns
             the installed version as plain text when host state is readable and
             the gateway is running, or HTTP 503 otherwise.
           </p>
@@ -143,7 +159,7 @@ Authorization: Bearer &lt;session-id&gt;</code></pre>
           <h2>Error handling</h2>
           <p>
             Errors use plain text. A 400 indicates invalid input or a failed
-            operation. For 401, pair again. For 403, check the host, origin,
+            operation. For 401, sign in again. For 403, check the host, origin,
             headers and terminal approval. For 409, wait for active work and
             refresh state. For 429, wait for outstanding pairing requests to
             expire. Check status before retrying a write.
