@@ -16,6 +16,7 @@ import (
 
 const usage = `11deploy version | update [--check | --retry]
 11deploy init [--public] | serve | approve CODE | list
+11deploy admin [reset] USER DOMAIN | admin off
 11deploy deploy SITE.json | rollback NAME | backup NAME | backup-all
 11deploy restore BACKUP_DIR NEW_NAME NEW_DOMAIN [ENV_FILE]`
 
@@ -89,6 +90,8 @@ func run(args []string) error {
 	}
 	defer h.close()
 	switch {
+	case args[0] == "admin":
+		return h.setupAdmin(args[1:])
 	case init:
 		return h.init()
 	case args[0] == "list":

@@ -107,8 +107,8 @@ func privateRepos(token string, page int) (map[string]any, error) {
 	return map[string]any{"repos": repos, "more": len(list) == 30}, nil
 }
 
-// This handler is reachable only after the usual loopback, origin and
-// terminal-paired session checks. Accept secrets only in a bounded JSON body.
+// This handler is reachable only after the usual host, origin and
+// authenticated session checks. Accept secrets only in a bounded JSON body.
 func (p *panel) githubAction(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Token   string
