@@ -1,7 +1,7 @@
 "use strict";
 const statusText = document.getElementById("update-status");
 const toggle = document.getElementById("update-toggle");
-if (location.origin === "http://127.0.0.1:11911" && sessionStorage.id) {
+if (sessionStorage.elevenDeploySession) {
   const refresh = async (enabled) => {
     toggle.disabled = true;
     try {
@@ -9,7 +9,7 @@ if (location.origin === "http://127.0.0.1:11911" && sessionStorage.id) {
         method: "POST",
         headers: {
           "X-11Deploy": "1",
-          Authorization: "Bearer " + sessionStorage.id,
+          Authorization: "Bearer " + sessionStorage.elevenDeploySession,
         },
         body: new URLSearchParams(enabled === undefined ? {} : { enabled }),
       });

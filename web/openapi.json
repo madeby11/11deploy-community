@@ -2,13 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "11Deploy panel API",
-    "version": "1.0.0",
-    "description": "Internal interface for one trusted operator. This reference is read-only. The API follows the installed panel version. Use the CLI for unattended work.\n\nForward the VPS loopback port over SSH and open the local panel. Every POST requires the exact Origin and X-11Deploy headers. Pair the browser first. Keep session IDs and repository credentials on the private host or your own paired browser. Errors are plain text."
+    "version": "1.1.0",
+    "description": "Internal API for one trusted operator. Match the version installed on the host. Use the CLI for unattended work.\n\nChoose either a private SSH tunnel with terminal approval or an explicitly configured HTTPS panel with password or passkey sign-in. Send the exact Origin and X-11Deploy headers on every POST. Use the session only on the origin that issued it. Errors are plain text."
   },
   "servers": [
     {
       "url": "http://127.0.0.1:11911",
       "description": "Private SSH tunnel on your computer"
+    },
+    {
+      "url": "https://panel.example.com",
+      "description": "Replace with your configured HTTPS panel domain"
     }
   ],
   "tags": [
@@ -33,7 +37,7 @@
           "Session"
         ],
         "summary": "Pair a browser",
-        "description": "Send an empty request without Authorization. Run `11deploy approve CODE` on the VPS. Poll status with the returned bearer ID to activate. Only approve a browser you control.",
+        "description": "SSH tunnel only. Send an empty request without Authorization. Run `11deploy approve CODE` on the VPS. Poll status with the returned bearer ID to activate. Only approve a browser you control.",
         "security": [],
         "responses": {
           "200": {
@@ -57,7 +61,7 @@
             }
           },
           "429": {
-            "description": "The combined limit of 32 pending and approved sessions has been reached. End a session or wait for expiry.",
+            "description": "The loopback limit of 32 pending and approved sessions has been reached. End a session or wait for expiry.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -112,7 +116,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -149,7 +153,7 @@
           "Host"
         ],
         "summary": "Check panel health",
-        "description": "Returns the running version as text if the state is readable and the gateway container is running. Individual site health is reported separately.",
+        "description": "Loopback only. Returns the running version as text if the state is readable and the gateway container is running. Individual site health is reported separately.",
         "security": [],
         "responses": {
           "200": {
@@ -210,7 +214,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -275,7 +279,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -340,7 +344,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -461,7 +465,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -564,7 +568,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -672,7 +676,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -757,7 +761,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -851,7 +855,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -949,7 +953,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1049,7 +1053,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1167,7 +1171,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1262,7 +1266,7 @@
             }
           },
           "401": {
-            "description": "Missing or expired session. Pair again.",
+            "description": "Missing or expired session. Sign in again.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1331,6 +1335,870 @@
           }
         }
       }
+    },
+    "/api/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Sign in with a password",
+        "description": "HTTPS only. The host operator creates the administrator in a terminal. Six failed password attempts per minute trigger throttling.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Eight-hour bearer token. Ends on logout, reset or service restart."
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/begin": {
+      "post": {
+        "operationId": "beginPasskey",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Start passkey sign-in",
+        "description": "HTTPS only. Parse options.publicKey with PublicKeyCredential.parseRequestOptionsFromJSON and call navigator.credentials.get. User verification is required.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object",
+                      "properties": {
+                        "publicKey": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "publicKey"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "request",
+                    "options"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/finish": {
+      "post": {
+        "operationId": "finishPasskey",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Verify a passkey",
+        "description": "HTTPS only. Send the request ID and credential.toJSON() within two minutes. Each challenge can be used once.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Eight-hour bearer token. Ends on logout, reset or service restart."
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "type": "string"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "request",
+                  "credential"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/enroll": {
+      "post": {
+        "operationId": "enrollPasskey",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Start passkey registration",
+        "description": "HTTPS only. Confirm the password, parse options.publicKey using PublicKeyCredential.parseCreationOptionsFromJSON and call navigator.credentials.create. Up to eight discoverable passkeys.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "object",
+                      "properties": {
+                        "publicKey": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "publicKey"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "request",
+                    "options"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An active session is required.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Credential limit reached.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/save": {
+      "post": {
+        "operationId": "savePasskey",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Save a passkey",
+        "description": "HTTPS only. Send the request ID and credential.toJSON() within two minutes in the same session.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An active session is required.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request": {
+                    "type": "string"
+                  },
+                  "credential": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "request",
+                  "credential"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/remove": {
+      "post": {
+        "operationId": "removePasskeys",
+        "tags": [
+          "Session"
+        ],
+        "summary": "Remove all passkeys",
+        "description": "HTTPS only. Confirm the password. Other HTTPS sessions and outstanding challenges are revoked.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized input.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An active session is required.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operation unavailable on this listener.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Busy or rate limited. Retry later.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Account or service unavailable.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics": {
+      "post": {
+        "operationId": "metrics",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Read server usage",
+        "description": "CPU percent since the last sample, memory and state filesystem in bytes, uptime in seconds, one-minute load and 11Deploy process RSS in bytes. Unavailable fields and first CPU sample are null. The dashboard polls every five seconds.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "os": {
+                      "type": "string"
+                    },
+                    "arch": {
+                      "type": "string"
+                    },
+                    "cpus": {
+                      "type": "integer"
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "memory": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "total": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "total"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Used and total bytes."
+                    },
+                    "disk": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "total": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "total"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Used and total bytes."
+                    },
+                    "uptime": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "load": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "panelRss": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "os",
+                    "arch",
+                    "cpus",
+                    "cpu",
+                    "memory",
+                    "disk",
+                    "uptime",
+                    "load",
+                    "panelRss"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An active session is required.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, origin, headers, challenge or credentials.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1338,7 +2206,7 @@
       "session": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Use id from the terminal-approved pairing. Sessions last eight hours from activation or until sign-out or restart."
+        "description": "Use id from the HTTPS password or passkey sign-in, or from the terminal-approved SSH pairing. Sessions last eight hours from activation or until sign-out or restart."
       }
     },
     "schemas": {
@@ -1694,10 +2562,9 @@
         "required": true,
         "schema": {
           "type": "string",
-          "enum": [
-            "http://127.0.0.1:11911"
-          ]
-        }
+          "format": "uri"
+        },
+        "description": "Exact panel origin, including scheme and non-default port, without a trailing slash."
       },
       "X-11Deploy": {
         "name": "X-11Deploy",

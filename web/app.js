@@ -74,23 +74,123 @@ async function api(action, body, json = false) {
     headers: {
       "X-11Deploy": "1",
       ...(json ? { "Content-Type": "application/json" } : {}),
-      Authorization: "Bearer " + (sessionStorage.id || ""),
+      Authorization: "Bearer " + (sessionStorage.elevenDeploySession || ""),
     },
     body: json ? JSON.stringify(body) : body,
   });
   if (res.status === 401) {
-    sessionStorage.clear();
+    sessionStorage.removeItem("elevenDeploySession");
     location.reload();
     throw Error("Session expired");
   }
   if (!res.ok) throw Error((await res.text()).trim());
   return res.json();
 }
+const direct = location.protocol === "https:";
+const supportsKeys =
+  direct &&
+  !!window.PublicKeyCredential?.parseCreationOptionsFromJSON &&
+  !!PublicKeyCredential.parseRequestOptionsFromJSON &&
+  !!PublicKeyCredential.prototype.toJSON;
+async function passkey(enroll, password) {
+  const { options, request } = await api(
+    enroll ? "passkey/enroll" : "passkey/begin",
+    { password },
+    true,
+  );
+  const credential = enroll
+    ? await navigator.credentials.create({
+        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
+          options.publicKey,
+        ),
+      })
+    : await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
+          options.publicKey,
+        ),
+      });
+  if (!credential) throw Error("Passkey request cancelled.");
+  return api(
+    enroll ? "passkey/save" : "passkey/finish",
+    { request, credential: credential.toJSON() },
+    true,
+  );
+}
+function authError(error) {
+  return error instanceof DOMException
+    ? "Passkey unavailable or cancelled. Try again or use your password."
+    : error.message;
+}
+async function signIn(withKey) {
+  const f = $("signin");
+  if (f.ariaBusy === "true") return;
+  f.ariaBusy = "true";
+  $("loginError").textContent = "";
+  try {
+    const data = withKey
+      ? await passkey(false)
+      : await api(
+          "login",
+          { username: $("userName").value, password: $("userPassword").value },
+          true,
+        );
+    sessionStorage.elevenDeploySession = data.id;
+    await refresh();
+  } catch (error) {
+    $("loginError").textContent = authError(error);
+  } finally {
+    f.ariaBusy = "false";
+    $("userPassword").value = "";
+  }
+}
+$("signin").onsubmit = (e) => {
+  e.preventDefault();
+  signIn(false);
+};
+$("keyLogin").onclick = () => signIn(true);
+$("keyLogin").hidden = !supportsKeys;
+$("keys").hidden = !direct;
+$("addKey").hidden = !supportsKeys;
+$("keys").onclick = () => {
+  const form = $("keyForm");
+  form.reset();
+  $("keyResult").textContent = supportsKeys
+    ? ""
+    : "Use a browser with passkey support to add a device.";
+  form.hidden = !form.hidden;
+  $("keys").setAttribute("aria-expanded", String(!form.hidden));
+  if (!form.hidden) $("keyPassword").focus();
+};
+$("cancelKeys").onclick = () => $("keys").click();
+$("keyForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const remove = e.submitter === $("removeKeys");
+  if (remove && !confirm("Remove all passkeys and end other HTTPS sessions?"))
+    return;
+  const password = $("keyPassword").value;
+  $("keyPassword").value = "";
+  $("keyResult").textContent = "";
+  $("addKey").disabled = $("removeKeys").disabled = true;
+  try {
+    if (remove) await api("passkey/remove", { password }, true);
+    else await passkey(true, password);
+    $("keyResult").textContent = remove
+      ? "All passkeys removed."
+      : "Passkey added. You can use it next time you sign in.";
+  } catch (error) {
+    $("keyResult").textContent = authError(error);
+  } finally {
+    $("addKey").disabled = $("removeKeys").disabled = false;
+  }
+};
+
 async function pair() {
+  $("sshLogin").hidden = false;
+  clearInterval(timer);
   $("login").hidden = false;
   $("again").hidden = true;
   const data = await api("pair");
-  sessionStorage.id = data.id;
+  sessionStorage.elevenDeploySession = data.id;
   $("code").textContent = "11deploy approve " + data.code;
   $("waiting").textContent = "Waiting for approval · Code valid for 3 minutes";
   timer = setInterval(refresh, 2000);
@@ -102,7 +202,7 @@ $("copy").onclick = async () => {
 $("again").onclick = () => pair().catch((e) => notice(e.message));
 $("signout").onclick = async () => {
   await api("logout");
-  sessionStorage.clear();
+  sessionStorage.removeItem("elevenDeploySession");
   location.reload();
 };
 function fmt(t) {
@@ -220,7 +320,12 @@ function render() {
     (state.gateway ? "" : " offline");
   $("job").hidden = !state.job;
   $("job").textContent = state.job;
-  if (routePage()) return;
+  $("host").hidden = !home;
+  if (routePage()) {
+    $("keyForm").reset();
+    return;
+  }
+  updateHost();
   currentSection(title.toLowerCase());
   $("healthFilter").hidden = !home;
 
@@ -398,6 +503,90 @@ function render() {
   }
   list.append(table);
 }
+function size(bytes) {
+  if (bytes == null) return "—";
+  return bytes >= 2 ** 30
+    ? (bytes / 2 ** 30).toFixed(1) + " GiB"
+    : Math.round(bytes / 2 ** 20) + " MiB";
+}
+function gauge(name, percent, detail) {
+  const bar = el("progress", "");
+  bar.setAttribute("aria-label", name);
+  bar.max = 100;
+  bar.value = percent ?? 0;
+  return el(
+    "div",
+    "gauge",
+    el(
+      "div",
+      "",
+      name,
+      el("strong", "", percent == null ? "—" : Math.round(percent) + "%"),
+    ),
+    bar,
+    el("span", "", detail),
+  );
+}
+function volume(name, v) {
+  return gauge(
+    name,
+    v ? (100 * v.used) / v.total : null,
+    v ? size(v.used) + " / " + size(v.total) : "Unavailable",
+  );
+}
+let sampling = false;
+async function updateHost() {
+  if (
+    sampling ||
+    document.hidden ||
+    !state ||
+    $("overview").hidden ||
+    $("host").hidden
+  )
+    return;
+  sampling = true;
+  try {
+    const m = await api("metrics");
+    $("system").textContent = m.os + " / " + m.arch + " · " + m.cpus + " vCPU";
+    const hours = Math.floor(m.uptime / 3600);
+    $("runtime").textContent =
+      m.uptime == null
+        ? ""
+        : "Uptime " +
+          Math.floor(hours / 24) +
+          "d " +
+          (hours % 24) +
+          "h " +
+          (Math.floor(m.uptime / 60) % 60) +
+          "m";
+    $("usage").replaceChildren(
+      gauge(
+        "CPU",
+        m.cpu,
+        m.load == null
+          ? "Load unavailable"
+          : "1 min load · " + m.load.toFixed(2),
+      ),
+      volume("Memory", m.memory),
+      volume("Disk", m.disk),
+      el(
+        "div",
+        "gauge rss",
+        "Panel RSS",
+        el("b", "", size(m.panelRss)),
+        el("span", "", "11Deploy process"),
+      ),
+    );
+  } catch (e) {
+    $("usage").replaceChildren(
+      el("span", "small", "Server metrics unavailable."),
+    );
+  } finally {
+    sampling = false;
+  }
+}
+setInterval(updateHost, 5000);
+document.addEventListener("visibilitychange", updateHost);
 async function refresh() {
   if (pending) return;
   pending = true;
@@ -413,7 +602,7 @@ async function refresh() {
   } catch (e) {
     if (e.message === "Waiting for terminal approval") {
       if (!timer) {
-        sessionStorage.clear();
+        sessionStorage.removeItem("elevenDeploySession");
         await pair();
       }
     } else {
@@ -1080,8 +1269,10 @@ window.onhashchange = () => {
   render();
   window.scrollTo(0, 0);
 };
-if (sessionStorage.id) refresh();
-else
+if (sessionStorage.elevenDeploySession) refresh();
+else if (direct) {
+  $("login").hidden = $("signin").hidden = false;
+} else
   pair().catch((e) => {
     notice(e.message);
     $("again").hidden = false;

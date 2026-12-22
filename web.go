@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -71,10 +72,13 @@ func acceptsGzip(header string) bool {
 }
 
 type session struct {
-	Code  string
-	Until time.Time
+	AdminID string
+	Code    string
+	Until   time.Time
 }
 type panel struct {
+	login    loginState
+	samples  hostSamples
 	root     string
 	mu       sync.Mutex
 	sessions map[string]session
@@ -97,14 +101,22 @@ func (p *panel) current() string {
 func serve(root string) error {
 	// Startup only reads the atomic snapshot. A concurrent CLI deployment
 	// must not keep the panel from starting.
-	if _, err := readHost(root); err != nil {
+	h, err := readHost(root)
+	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return errors.New("run 11deploy init first")
 		}
 		return err
 	}
 	p := &panel{root: root, sessions: make(map[string]session)}
-	srv := &http.Server{Addr: panelAddr, Handler: p, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
+	local, err := net.Listen("tcp", panelAddr)
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	server := func(handler http.Handler) *http.Server {
+		return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
+	}
 	fmt.Println("11Deploy panel at http://" + panelAddr)
 	done := make(chan struct{})
 	defer close(done)
@@ -120,18 +132,39 @@ func serve(root string) error {
 			}
 		}
 	}()
-	return srv.ListenAndServe()
+	result := make(chan error, 2)
+	go func() { result <- server(p).Serve(local) }()
+	if h.Public {
+		if gateway, err := p.listenGateway(); err == nil {
+			defer gateway.Close()
+			go func() { result <- server(http.HandlerFunc(p.gatewayHTTP)).Serve(gateway) }()
+		} else {
+			fmt.Fprintln(os.Stderr, "HTTPS panel socket unavailable. SSH access remains available.", err)
+		}
+	}
+	return <-result
 }
 func respond(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
 }
-func (p *panel) authorized(w http.ResponseWriter, r *http.Request) bool {
+
+// Caller holds p.mu. Keep the loopback recovery path independent.
+func (p *panel) sessionCount(id string) int {
+	n := 0
+	for _, s := range p.sessions {
+		if s.AdminID == id {
+			n++
+		}
+	}
+	return n
+}
+func (p *panel) authorized(w http.ResponseWriter, r *http.Request, adminID string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
 	for key, s := range p.sessions {
-		if now.After(s.Until) {
+		if now.After(s.Until) || adminID != "" && s.AdminID != "" && s.AdminID != adminID {
 			if s.Code != "" {
 				path := filepath.Join(p.root, "pair-"+s.Code)
 				os.Remove(path)
@@ -141,7 +174,7 @@ func (p *panel) authorized(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 	if r.URL.Path == "/api/pair" {
-		if len(p.sessions) >= 32 {
+		if p.sessionCount("") >= 32 {
 			http.Error(w, "Too many requests. Try again later.", 429)
 			return false
 		}
@@ -153,19 +186,26 @@ func (p *panel) authorized(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 		f.Close()
-		p.sessions[token] = session{code, now.Add(3 * time.Minute)}
+		p.sessions[token] = session{Code: code, Until: now.Add(3 * time.Minute)}
 		respond(w, map[string]string{"code": code, "id": token})
 		return false
 	}
-	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if adminID != "" {
+		switch r.URL.Path {
+		case "/api/login", "/api/passkey/begin", "/api/passkey/finish":
+			return true
+		}
+	}
+	key := bearer(r)
 	s, ok := p.sessions[key]
+	ok = ok && s.AdminID == adminID
 	if ok && s.Code != "" {
 		err := os.Remove(filepath.Join(p.root, "pair-"+s.Code+".ok"))
 		if err != nil {
 			http.Error(w, "Waiting for terminal approval", 403)
 			return false
 		}
-		p.sessions[key] = session{"", now.Add(8 * time.Hour)}
+		p.sessions[key] = session{Until: now.Add(8 * time.Hour)}
 	}
 	if !ok {
 		http.Error(w, "Session expired", 401)
@@ -179,11 +219,18 @@ func (p *panel) authorized(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.handle(w, r, "")
+}
+func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
+	origin := "http://" + panelAddr
+	if adminID != "" {
+		origin = "https://" + r.Host
+	}
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if r.Host != panelAddr {
+	if adminID == "" && r.Host != panelAddr {
 		http.Error(w, "Invalid host", 403)
 		return
 	}
@@ -217,11 +264,19 @@ func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+panelAddr || r.Header.Get("X-11Deploy") != "1" {
+	if r.Method != "POST" || r.Header.Get("Origin") != origin || r.Header.Get("X-11Deploy") != "1" {
 		http.Error(w, "Invalid origin", 403)
 		return
 	}
-	if !p.authorized(w, r) {
+	if !p.authorized(w, r, adminID) {
+		return
+	}
+	if adminID != "" && (r.URL.Path == "/api/login" || strings.HasPrefix(r.URL.Path, "/api/passkey/")) {
+		p.adminAction(w, r, adminID)
+		return
+	}
+	if r.URL.Path == "/api/metrics" {
+		respond(w, p.samples.snapshot(p.root))
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/github/") {
