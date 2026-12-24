@@ -1263,3 +1263,76 @@ details .columns,
     margin-left: auto;
   }
 }
+
+#domains {
+  min-height: 30px;
+  font-size: 12px;
+}
+#domainForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-top: 16px;
+}
+#domainForm small {
+  flex-basis: 100%;
+}
+#domainForm label {
+  flex: 1;
+  max-width: 360px;
+}
+#envNames,
+#envCount {
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+}
+#envGroup textarea,
+.console {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  margin: 10px 0 0;
+  border-radius: 10px;
+  padding: 12px;
+}
+#envGroup textarea {
+  background: var(--muted);
+  border: 1px solid var(--input);
+  color: inherit;
+}
+.console {
+  background: #141918;
+  color: #d9ebe3;
+  max-height: 320px;
+  overflow: auto;
+  min-height: 96px;
+  tab-size: 2;
+}
+#install,
+#appSetup,
+#tokenSetup,
+#envNames:not(:empty),
+#envGroup,
+#advanced,
+.logs {
+  margin-top: 16px;
+}
+#appSetup small,
+.logs .row {
+  margin-top: 10px;
+}
+.logs .row {
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.logs [aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--foreground);
+}
