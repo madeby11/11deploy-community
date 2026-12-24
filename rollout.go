@@ -67,6 +67,9 @@ func (h *Host) deploy(s Spec, restore string) error {
 }
 
 func (h *Host) rollout(s Spec, restore, autoSHA string) (err error) {
+	if h.build != nil {
+		h.build.reset(s.Name, h.buildRun)
+	}
 	e := event{Name: s.Name, Action: "Deploy", Commit: autoSHA}
 	if autoSHA != "" {
 		e.Action = "Auto deploy"
@@ -161,7 +164,14 @@ func (h *Host) setAuto(name, base string, enabled bool) error {
 
 // Read a consistent snapshot without taking the operation lock during remote
 // lookups. Check the live release again under the lock before applying it.
-func (p *panel) poll() {
+func (p *panel) poll() { p.pollBranches(nil) }
+
+type watchedBranch struct {
+	repo   int64
+	branch string
+}
+
+func (p *panel) pollBranches(only map[watchedBranch]bool) {
 	snapshot, err := readHost(p.root)
 	if err != nil {
 		return
@@ -172,6 +182,9 @@ func (p *panel) poll() {
 			continue
 		}
 		source := *a.GitHub
+		if only != nil && !only[watchedBranch{source.ID, source.Branch}] {
+			continue
+		}
 		sha, lookupErr := source.head(p.root)
 		if lookupErr == nil && (sha == a.Commit || sha == snapshot.Sites[name].Blocked) {
 			continue
@@ -181,6 +194,7 @@ func (p *panel) poll() {
 			continue
 		}
 		h.progress = p.progress
+		h.build = &p.build
 		h.applyUpdate(name, a.ID, sha, lookupErr)
 		p.progress("", "")
 		h.close()

@@ -27,6 +27,7 @@ const (
 )
 
 type Spec struct {
+	editEnv  bool
 	GitHub   *GitHubSource `json:"github,omitempty"`
 	Name     string        `json:"name"`
 	Domain   string        `json:"domain"`
@@ -63,6 +64,8 @@ type Host struct {
 	Root     string
 	lock     *os.File
 	progress func(string, string)
+	build    *logTail
+	buildRun string
 }
 
 func randomID(n int) string {
@@ -93,7 +96,7 @@ func (h *Host) validate(s *Spec) error {
 	d := s.Domain
 	if old, ok := h.Sites[s.Name]; ok {
 		a := old.Active
-		if a.Postgres != s.Postgres || a.Data != s.Data || a.Domain != d || a.EnvFile != s.EnvFile {
+		if a.Postgres != s.Postgres || a.Data != s.Data || a.Domain != d || (a.EnvFile != s.EnvFile && !(s.editEnv && h.editable(a.Spec) && h.editable(*s))) {
 			return errors.New("domain, credentials and persistent storage must match the existing site")
 		}
 	}
@@ -247,6 +250,10 @@ func dockerIO(in io.Reader, out io.Writer, timeout time.Duration, args ...string
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = in
 	cmd.Stdout = out
+	if args[0] == "build" {
+		cmd.Stderr = out
+		cmd.Env = append(os.Environ(), "BUILDKIT_PROGRESS=plain")
+	}
 	// Do not include Docker output or environment values in errors.
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {

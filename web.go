@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,17 +74,21 @@ func acceptsGzip(header string) bool {
 }
 
 type session struct {
+	Setup   registration
 	AdminID string
 	Code    string
 	Until   time.Time
 }
 type panel struct {
-	login    loginState
-	samples  hostSamples
-	root     string
-	mu       sync.Mutex
-	sessions map[string]session
-	job      string
+	wake        chan struct{}
+	pendingPush map[watchedBranch]bool
+	login       loginState
+	build       logTail
+	samples     hostSamples
+	root        string
+	mu          sync.Mutex
+	sessions    map[string]session
+	job         string
 }
 
 func (p *panel) progress(name, stage string) {
@@ -108,7 +114,7 @@ func serve(root string) error {
 		}
 		return err
 	}
-	p := &panel{root: root, sessions: make(map[string]session)}
+	p := &panel{wake: make(chan struct{}, 1), root: root, sessions: make(map[string]session)}
 	local, err := net.Listen("tcp", panelAddr)
 	if err != nil {
 		return err
@@ -125,6 +131,14 @@ func serve(root string) error {
 		defer ticker.Stop()
 		for {
 			select {
+			case <-p.wake:
+				p.mu.Lock()
+				queued := p.pendingPush
+				p.pendingPush = nil
+				p.mu.Unlock()
+				if len(queued) != 0 {
+					p.pollBranches(queued)
+				}
 			case <-ticker.C:
 				p.poll()
 			case <-done:
@@ -226,7 +240,7 @@ func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
 	if adminID != "" {
 		origin = "https://" + r.Host
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://github.com")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -275,6 +289,10 @@ func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
 		p.adminAction(w, r, adminID)
 		return
 	}
+	if r.URL.Path == "/api/logs" {
+		p.logs(w, r)
+		return
+	}
 	if r.URL.Path == "/api/metrics" {
 		respond(w, p.samples.snapshot(p.root))
 		return
@@ -304,6 +322,9 @@ func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
 		if data["githubAccess"] == "panel" {
 			if saved, err := savedConnection(p.root); err == nil {
 				data["githubVersion"] = saved.Version
+				if saved.App != nil {
+					data["githubApp"] = saved.App.Slug
+				}
 			}
 		}
 		data["activity"] = history(p.root)
@@ -325,13 +346,19 @@ func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
 	}
 	defer h.close()
 	h.progress = p.progress
+	h.build = &p.build
 	defer p.progress("", "")
 	name := r.PostFormValue("name")
+	if run := r.PostFormValue("run"); len(run) <= 64 {
+		h.buildRun = run
+	}
 	if a := h.Sites[name].Active; a.GitHub != nil && (r.URL.Path == "/api/deploy" || r.URL.Path == "/api/auto") && r.PostFormValue("baseAuto") != strconv.FormatBool(a.GitHub.Auto) {
 		http.Error(w, "auto deploy changed, refresh before editing", 409)
 		return
 	}
 	switch r.URL.Path {
+	case "/api/domains":
+		err = h.setDomain(r.PostFormValue("base"), r.PostFormValue("suffix"))
 	case "/api/auto":
 		err = h.setAuto(name, r.PostFormValue("base"), r.PostFormValue("auto") == "on")
 	case "/api/redeploy":
@@ -366,6 +393,8 @@ func (p *panel) handle(w http.ResponseWriter, r *http.Request, adminID string) {
 }
 
 type summary struct {
+	Variables                                      []string
+	ExternalEnv                                    bool
 	GitHub                                         *GitHubSource
 	Commit, PreviousCommit, Blocked                string
 	Name, Domain, Image, Health, Release, Previous string
@@ -381,6 +410,10 @@ func (h *Host) status() map[string]any {
 		s := h.Sites[name]
 		a := s.Active
 		row := summary{GitHub: a.GitHub, Commit: a.Commit, Blocked: s.Blocked, Name: name, Domain: a.Domain, Image: a.Image, Health: a.Health, Release: a.ID, Port: a.Port, Created: a.Created, Healthy: h.probe(a), Data: a.Data, Postgres: a.Postgres, Backups: []time.Time{}}
+		values, err := h.environment(a.Spec)
+		row.ExternalEnv = err != nil
+		row.Variables = slices.AppendSeq([]string{}, maps.Keys(values))
+		slices.Sort(row.Variables)
 		if s.Previous != nil {
 			row.Previous = s.Previous.ID
 			row.PreviousCommit = s.Previous.Commit
@@ -393,13 +426,20 @@ func (h *Host) status() map[string]any {
 		}
 		rows = append(rows, row)
 	}
-	return map[string]any{"sites": rows, "public": h.Public, "gateway": running(h.gateway()), "port": h.LocalPort}
+	return map[string]any{"domainSuffix": h.domainSuffix(), "sites": rows, "public": h.Public, "gateway": running(h.gateway()), "port": h.LocalPort}
 }
 func (h *Host) upload(r *http.Request) error {
 	get := r.PostFormValue
 	port, _ := strconv.Atoi(get("port"))
 	s := Spec{Name: get("name"), Domain: get("domain"), Image: get("image"), Port: port, Health: get("health")}
 	old, exists := h.Sites[s.Name]
+	if s.Domain == "" {
+		if exists {
+			s.Domain = old.Active.Domain
+		} else if suffix := h.domainSuffix(); suffix != "" {
+			s.Domain = s.Name + "." + suffix
+		}
+	}
 	if exists {
 		if old.Active.ID != get("base") {
 			return errors.New("site changed, refresh before deploying")
@@ -452,7 +492,7 @@ func (h *Host) upload(r *http.Request) error {
 		}
 		s.Static = dir
 	}
-	return h.deploy(s, "")
+	return h.deployWithEnv(s, get("environment"))
 }
 func unpack(dir string, z *zip.Reader) error {
 	if len(z.File) > 5000 {

@@ -636,8 +636,8 @@
         "tags": [
           "GitHub"
         ],
-        "summary": "List private repositories",
-        "description": "Pages contain up to 30 repositories. Continue while more is true. Send exactly application/json, up to 8192 bytes.",
+        "summary": "List connected repositories",
+        "description": "Up to 30 selected GitHub App repositories or private token repositories per page. Continue while more is true.",
         "security": [
           {
             "session": []
@@ -1006,6 +1006,11 @@
                   "base": {
                     "type": "string",
                     "description": "Use the current Release from /api/status. Omit for a new site."
+                  },
+                  "run": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Optional client-generated ID to match a build log to a single deployment."
                   }
                 },
                 "required": [
@@ -2199,6 +2204,406 @@
           }
         }
       }
+    },
+    "/api/domains": {
+      "post": {
+        "operationId": "domains",
+        "tags": [
+          "Host"
+        ],
+        "summary": "Set the default site domain",
+        "description": "Public servers only. Use domainSuffix as base. Set up wildcard DNS separately. Send an empty suffix to disable.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Sign in again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "base": {
+                    "type": "string"
+                  },
+                  "suffix": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "base",
+                  "suffix"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs": {
+      "post": {
+        "operationId": "logs",
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Read recent log output",
+        "description": "Returns the latest in-memory build for the named site if retained, or the active container tail. Output may be sensitive. Externally managed environments require host access for application logs.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Sign in again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "app",
+                      "build"
+                    ]
+                  },
+                  "run": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Optional client-generated ID to match a build log to a single deployment."
+                  }
+                },
+                "required": [
+                  "name",
+                  "source"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/app/start": {
+      "post": {
+        "operationId": "github_app_start",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "Start GitHub App registration",
+        "description": "HTTPS panel only. Post the returned manifest as a JSON string in a form field named manifest to GitHub with the state query parameter.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "manifest": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "manifest"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Sign in again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/app/finish": {
+      "post": {
+        "operationId": "github_app_finish",
+        "tags": [
+          "GitHub"
+        ],
+        "summary": "Complete GitHub App registration",
+        "description": "Send the GitHub callback parameters from the initiating HTTPS session within ten minutes. Install the private app and select repositories on GitHub.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session. Sign in again.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid host, method or origin headers, or terminal approval still pending.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, upload or operation failure.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Host busy, stale connection or setting unavailable. Refresh state before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/X-11Deploy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "state"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2318,6 +2723,16 @@
                 "type": "null"
               }
             ]
+          },
+          "Variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Runtime variable names only."
+          },
+          "ExternalEnv": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2394,6 +2809,13 @@
           "githubVersion": {
             "type": "string",
             "description": "Present for a saved panel connection."
+          },
+          "githubApp": {
+            "type": "string",
+            "description": "Connected app slug, when present."
+          },
+          "domainSuffix": {
+            "type": "string"
           }
         },
         "required": [
@@ -2466,7 +2888,7 @@
           },
           "domain": {
             "type": "string",
-            "description": "Hostname only. Keep the existing hostname when replacing a site."
+            "description": "Hostname only. Omit to keep the current hostname or use the configured default suffix for a new site."
           },
           "type": {
             "type": "string",
@@ -2546,11 +2968,20 @@
             "type": "string",
             "description": "HTML or ZIP with a root index.html. Use multipart for static sites.",
             "format": "binary"
+          },
+          "environment": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Runtime patch for Dockerfile or image releases, up to 32 KiB. Use KEY=value or -KEY on separate lines. Omitted keys keep their values."
+          },
+          "run": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Optional client-generated ID to match a build log to a single deployment."
           }
         },
         "required": [
           "name",
-          "domain",
           "type"
         ]
       }

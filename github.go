@@ -303,11 +303,16 @@ func (h *Host) buildSource(s *Spec, dir string) error {
 	if err := g.detect(dir); err != nil {
 		return err
 	}
+	if g.Build != "dockerfile" && s.EnvFile != "" {
+		return errors.New("runtime variables require a Dockerfile or image")
+	}
 	if g.Build == "static" {
 		s.Static = dir
 		return nil
 	}
-	args := []string{"build", "--quiet"}
+	idFile := filepath.Join(h.Root, ".image-"+randomID(12))
+	defer os.Remove(idFile)
+	args := []string{"build", "--iidfile", idFile}
 	var input io.Reader
 	if g.Build == "npm" {
 		// The output is a validated relative path, never a shell expression.
@@ -323,11 +328,16 @@ CMD ["caddy","file-server","--root","/srv","--listen",":8080"]
 		args = append(args, "-f", "-")
 		s.Port = 8080
 	}
-	var out bytes.Buffer
-	if dockerIO(input, &out, 15*time.Minute, append(args, dir)...) != nil {
+	var out io.Writer = io.Discard
+	if h.build != nil {
+		out = h.build
+		defer h.build.flush()
+	}
+	if dockerIO(input, out, 15*time.Minute, append(args, dir)...) != nil {
 		return errors.New("image build failed, check Docker BuildKit and the project build locally")
 	}
-	s.Image = strings.TrimSpace(out.String())
+	raw, _ := os.ReadFile(idFile)
+	s.Image = strings.TrimSpace(string(raw))
 	if !regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(s.Image) {
 		return errors.New("could not identify the built image")
 	}

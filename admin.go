@@ -138,6 +138,10 @@ func (p *panel) gatewayHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Path == "/hooks/github" {
+		p.webhook(w, r, h)
+		return
+	}
 	p.handle(w, r, h.AdminID)
 }
 func (p *panel) listenGateway() (net.Listener, error) {

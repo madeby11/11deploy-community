@@ -269,6 +269,7 @@ func (h *Host) activate(a Release, old Site) error {
 	}
 	if old.Previous != nil && old.Previous.ID != a.ID {
 		docker("rm", "-fv", h.app(*old.Previous))
+		h.removeUnusedEnv(old.Previous.Spec)
 	}
 	return nil
 }
