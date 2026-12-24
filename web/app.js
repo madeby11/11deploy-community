@@ -1,4 +1,7 @@
 "use strict";
+const callback = new URLSearchParams(location.search);
+if (callback.has("code") || callback.has("state"))
+  history.replaceState(null, "", "/#github");
 const $ = (id) => document.getElementById(id);
 const paths = {
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
@@ -74,23 +77,126 @@ async function api(action, body, json = false) {
     headers: {
       "X-11Deploy": "1",
       ...(json ? { "Content-Type": "application/json" } : {}),
-      Authorization: "Bearer " + (sessionStorage.id || ""),
+      Authorization: "Bearer " + (sessionStorage.elevenDeploySession || ""),
     },
     body: json ? JSON.stringify(body) : body,
   });
   if (res.status === 401) {
-    sessionStorage.clear();
+    sessionStorage.removeItem("elevenDeploySession");
     location.reload();
     throw Error("Session expired");
   }
-  if (!res.ok) throw Error((await res.text()).trim());
+  if (!res.ok)
+    throw Object.assign(Error((await res.text()).trim()), {
+      status: res.status,
+    });
   return res.json();
 }
+const direct = location.protocol === "https:";
+const supportsKeys =
+  direct &&
+  !!window.PublicKeyCredential?.parseCreationOptionsFromJSON &&
+  !!PublicKeyCredential.parseRequestOptionsFromJSON &&
+  !!PublicKeyCredential.prototype.toJSON;
+async function passkey(enroll, password) {
+  const { options, request } = await api(
+    enroll ? "passkey/enroll" : "passkey/begin",
+    { password },
+    true,
+  );
+  const credential = enroll
+    ? await navigator.credentials.create({
+        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
+          options.publicKey,
+        ),
+      })
+    : await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
+          options.publicKey,
+        ),
+      });
+  if (!credential) throw Error("Passkey request cancelled.");
+  return api(
+    enroll ? "passkey/save" : "passkey/finish",
+    { request, credential: credential.toJSON() },
+    true,
+  );
+}
+function authError(error) {
+  return error instanceof DOMException
+    ? "Passkey unavailable or cancelled. Try again or use your password."
+    : error.message;
+}
+async function signIn(withKey) {
+  const f = $("signin");
+  if (f.ariaBusy === "true") return;
+  f.ariaBusy = "true";
+  $("loginError").textContent = "";
+  try {
+    const data = withKey
+      ? await passkey(false)
+      : await api(
+          "login",
+          { username: $("userName").value, password: $("userPassword").value },
+          true,
+        );
+    sessionStorage.elevenDeploySession = data.id;
+    await refresh();
+  } catch (error) {
+    $("loginError").textContent = authError(error);
+  } finally {
+    f.ariaBusy = "false";
+    $("userPassword").value = "";
+  }
+}
+$("signin").onsubmit = (e) => {
+  e.preventDefault();
+  signIn(false);
+};
+$("keyLogin").onclick = () => signIn(true);
+$("keyLogin").hidden = !supportsKeys;
+$("keys").hidden = !direct;
+$("addKey").hidden = !supportsKeys;
+$("keys").onclick = () => {
+  const form = $("keyForm");
+  form.reset();
+  $("keyResult").textContent = supportsKeys
+    ? ""
+    : "Use a browser with passkey support to add a device.";
+  form.hidden = !form.hidden;
+  $("keys").setAttribute("aria-expanded", String(!form.hidden));
+  if (!form.hidden) $("keyPassword").focus();
+};
+$("cancelKeys").onclick = () => $("keys").click();
+$("keyForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const remove = e.submitter === $("removeKeys");
+  if (remove && !confirm("Remove all passkeys and end other HTTPS sessions?"))
+    return;
+  const password = $("keyPassword").value;
+  $("keyPassword").value = "";
+  $("keyResult").textContent = "";
+  $("addKey").disabled = $("removeKeys").disabled = true;
+  try {
+    if (remove) await api("passkey/remove", { password }, true);
+    else await passkey(true, password);
+    $("keyResult").textContent = remove
+      ? "All passkeys removed."
+      : "Passkey added. You can use it next time you sign in.";
+  } catch (error) {
+    $("keyResult").textContent = authError(error);
+  } finally {
+    $("addKey").disabled = $("removeKeys").disabled = false;
+  }
+};
+
 async function pair() {
+  $("sshLogin").hidden = false;
+  clearInterval(timer);
   $("login").hidden = false;
   $("again").hidden = true;
   const data = await api("pair");
-  sessionStorage.id = data.id;
+  sessionStorage.elevenDeploySession = data.id;
   $("code").textContent = "11deploy approve " + data.code;
   $("waiting").textContent = "Waiting for approval · Code valid for 3 minutes";
   timer = setInterval(refresh, 2000);
@@ -102,7 +208,7 @@ $("copy").onclick = async () => {
 $("again").onclick = () => pair().catch((e) => notice(e.message));
 $("signout").onclick = async () => {
   await api("logout");
-  sessionStorage.clear();
+  sessionStorage.removeItem("elevenDeploySession");
   location.reload();
 };
 function fmt(t) {
@@ -220,7 +326,12 @@ function render() {
     (state.gateway ? "" : " offline");
   $("job").hidden = !state.job;
   $("job").textContent = state.job;
-  if (routePage()) return;
+  $("host").hidden = !home;
+  if (routePage()) {
+    $("keyForm").reset();
+    return;
+  }
+  updateHost();
   currentSection(title.toLowerCase());
   $("healthFilter").hidden = !home;
 
@@ -398,22 +509,129 @@ function render() {
   }
   list.append(table);
 }
+function size(bytes) {
+  if (bytes == null) return "—";
+  return bytes >= 2 ** 30
+    ? (bytes / 2 ** 30).toFixed(1) + " GiB"
+    : Math.round(bytes / 2 ** 20) + " MiB";
+}
+function gauge(name, percent, detail) {
+  const bar = el("progress", "");
+  bar.setAttribute("aria-label", name);
+  bar.max = 100;
+  bar.value = percent ?? 0;
+  return el(
+    "div",
+    "gauge",
+    el(
+      "div",
+      "",
+      name,
+      el("strong", "", percent == null ? "—" : Math.round(percent) + "%"),
+    ),
+    bar,
+    el("span", "", detail),
+  );
+}
+function volume(name, v) {
+  return gauge(
+    name,
+    v ? (100 * v.used) / v.total : null,
+    v ? size(v.used) + " / " + size(v.total) : "Unavailable",
+  );
+}
+let sampling = false;
+async function updateHost() {
+  if (
+    sampling ||
+    document.hidden ||
+    !state ||
+    $("overview").hidden ||
+    $("host").hidden
+  )
+    return;
+  sampling = true;
+  try {
+    const m = await api("metrics");
+    $("system").textContent = m.os + " / " + m.arch + " · " + m.cpus + " vCPU";
+    const hours = Math.floor(m.uptime / 3600);
+    $("runtime").textContent =
+      m.uptime == null
+        ? ""
+        : "Uptime " +
+          Math.floor(hours / 24) +
+          "d " +
+          (hours % 24) +
+          "h " +
+          (Math.floor(m.uptime / 60) % 60) +
+          "m";
+    $("usage").replaceChildren(
+      gauge(
+        "CPU",
+        m.cpu,
+        m.load == null
+          ? "Load unavailable"
+          : "1 min load · " + m.load.toFixed(2),
+      ),
+      volume("Memory", m.memory),
+      volume("Disk", m.disk),
+      el(
+        "div",
+        "gauge rss",
+        "Panel RSS",
+        el("b", "", size(m.panelRss)),
+        el("span", "", "11Deploy process"),
+      ),
+    );
+  } catch (e) {
+    $("usage").replaceChildren(
+      el("span", "small", "Server metrics unavailable."),
+    );
+  } finally {
+    sampling = false;
+  }
+}
+setInterval(updateHost, 5000);
+document.addEventListener("visibilitychange", updateHost);
+let registrationTimer;
 async function refresh() {
   if (pending) return;
+  clearTimeout(registrationTimer);
+  let retry = false;
   pending = true;
   $("refresh").classList.add("spinning");
   try {
+    let registrationError;
+    if (direct && callback.has("code") && callback.has("state")) {
+      const payload = {
+        code: callback.get("code"),
+        state: callback.get("state"),
+      };
+      try {
+        await github("app/finish", payload);
+      } catch (e) {
+        registrationError = e.message;
+        retry = e.status === 409;
+      }
+      if (!retry) {
+        callback.delete("code");
+        callback.delete("state");
+      }
+    }
     state = await api("status");
+    $("domains").hidden = !state.public;
+    $("suffix").value = state.domainSuffix || "";
     clearInterval(timer);
     $("login").hidden = true;
     nav.hidden = $("dashboard").hidden = $("signout").hidden = false;
     $("updated").textContent =
       "Updated " + new Date().toLocaleTimeString("en-GB");
     render();
+    if (registrationError) flashError(registrationError);
   } catch (e) {
     if (e.message === "Waiting for terminal approval") {
       if (!timer) {
-        sessionStorage.clear();
+        sessionStorage.removeItem("elevenDeploySession");
         await pair();
       }
     } else {
@@ -422,6 +640,7 @@ async function refresh() {
     }
   } finally {
     pending = false;
+    if (retry) registrationTimer = setTimeout(refresh, 5000);
     $("refresh").classList.remove("spinning");
   }
 }
@@ -430,6 +649,34 @@ function toggle(id, visible) {
   group.hidden = !visible;
   for (const f of group.querySelectorAll("input,select")) f.disabled = !visible;
 }
+$("domains").onclick = () => {
+  const f = $("domainForm");
+  f.hidden = !f.hidden;
+  $("domains").setAttribute("aria-expanded", String(!f.hidden));
+  if (!f.hidden) $("suffix").focus();
+};
+$("domainForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const button = e.currentTarget.querySelector("button");
+  button.disabled = true;
+  try {
+    await api(
+      "domains",
+      new URLSearchParams({
+        base: state.domainSuffix,
+        suffix: $("suffix").value,
+      }),
+    );
+    $("domains").click();
+    await refresh();
+    notice("Default domain updated");
+  } catch (e) {
+    notice(e.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+
 function source() {
   const type = fields.type.value,
     git = type === "github",
@@ -442,6 +689,13 @@ function source() {
     "port",
     image || (git && ["", "dockerfile"].includes(fields.build.value)),
   );
+  const runtime =
+    image || (git && ["", "dockerfile"].includes(fields.build.value));
+  $("envGroup").hidden = !runtime;
+  fields.environment.disabled = !runtime || fields.environment.readOnly;
+  $("autoHint").textContent = state.githubApp
+    ? "Deploy on push with a check every 5 minutes."
+    : "Check for new commits every 5 minutes.";
   fields.file.required = type === "static";
   fields.repo.required = git;
   fields.image.required = fields.port.required = image;
@@ -456,9 +710,9 @@ let automaticBranch = false,
   customName = false,
   customDomain = false;
 function suggestDomain() {
-  if (!state.public && !customDomain)
+  if (state.domainSuffix && !customDomain)
     fields.domain.value = fields.name.value
-      ? fields.name.value + ".localhost"
+      ? fields.name.value + "." + state.domainSuffix
       : "";
 }
 function suggest(raw) {
@@ -510,6 +764,13 @@ for (const radio of fields.type)
 fields.build.onchange = source;
 function populate(s, type = "github") {
   form.reset();
+  $("envGroup").open = false;
+  fields.environment.readOnly = !!s?.ExternalEnv;
+  fields.environment.parentElement.hidden = !!s?.ExternalEnv;
+  $("envCount").textContent = s?.Variables?.length || "";
+  $("envNames").textContent = s?.ExternalEnv
+    ? "Managed on the host."
+    : (s?.Variables || []).join(" · ");
   automaticBranch = false;
   customName = customDomain = !!s;
   fields.base.value = s?.Release || "";
@@ -517,6 +778,7 @@ function populate(s, type = "github") {
   fields.name.readOnly = fields.domain.readOnly = !!s;
   fields.name.value = s?.Name || "";
   fields.domain.value = s?.Domain || "";
+  $("domainHint").hidden = !!s || !state.public || !!state.domainSuffix;
   fields.domain.placeholder = state.public
     ? "studio.example.com"
     : "studio.localhost";
@@ -563,6 +825,9 @@ function flashError(message) {
   if (message) $("error").scrollIntoView({ block: "nearest" });
 }
 function routePage() {
+  stopLogs();
+  $("buildTail").hidden = true;
+  $("buildTail").textContent = "";
   const [route, key, sub] = location.hash.slice(1).split("/");
   const site = state.sites.find((s) => s.Name === key);
   const isGithub = route === "github";
@@ -570,6 +835,7 @@ function routePage() {
   const editing = isSite && sub === "deploy";
   const setup = route === "new" || editing;
   const active = !!(isGithub || isSite || setup);
+  if (!setup && !(isGithub && returnRoute)) fields.environment.value = "";
   $("overview").hidden = active;
   workspace.hidden = !active;
   $("token").value = "";
@@ -655,7 +921,14 @@ function preview() {
       ? [
           ["Branch", fields.branch.value || "Default branch"],
           ["Build", method[fields.build.value]],
-          ["Auto deploy", fields.auto.checked ? "Every 5 min" : "Off"],
+          [
+            "Auto deploy",
+            fields.auto.checked
+              ? state.githubApp
+                ? "On push"
+                : "Every 5 min"
+              : "Off",
+          ],
         ]
       : [
           [
@@ -735,18 +1008,53 @@ fields.branch.oninput = () => {
 };
 form.addEventListener("input", preview);
 form.addEventListener("change", preview);
+$("createApp").onclick = async () => {
+  const button = $("createApp");
+  button.disabled = true;
+  try {
+    const { manifest, state } = await github("app/start");
+    const post = el("form", "");
+    post.method = "POST";
+    post.action =
+      "https://github.com/settings/apps/new?state=" + encodeURIComponent(state);
+    const field = el("input", "");
+    field.type = "hidden";
+    field.name = "manifest";
+    field.value = JSON.stringify(manifest);
+    post.append(field);
+    document.body.append(post);
+    post.submit();
+    post.remove();
+  } catch (e) {
+    flashError(e.message);
+  } finally {
+    button.disabled = false;
+  }
+};
 function connection(firstPage) {
   const connected = state.githubAccess !== "none",
     host = state.githubAccess === "host";
   $("setup").hidden = connected;
+  $("appSetup").hidden = !direct;
+  $("tokenSetup").open = !direct;
+  $("install").hidden = !state.githubApp;
+  if (state.githubApp)
+    $("installLink").href =
+      "https://github.com/apps/" +
+      encodeURIComponent(state.githubApp) +
+      "/installations/new";
   $("library").hidden = !connected;
   $("disconnect").hidden = !connected || host;
   $("removeConfirm").hidden = true;
   $("accessStatus").textContent = host
     ? "Managed on this host with github.token."
-    : connected
-      ? "Token saved on this host. Disconnect to change accounts."
-      : "Public repositories work without a token. For private projects, connect once on this host.";
+    : state.githubApp
+      ? "Connected to " +
+        state.githubApp +
+        ". Installation tokens renew automatically."
+      : connected
+        ? "Token saved on this host. Disconnect to change accounts."
+        : "Public repositories work without a token. For private projects, connect once on this host.";
   $("repoSearch").value = "";
   $("loadMore").hidden = true;
   if (connected) loadRepos(1, firstPage);
@@ -768,7 +1076,15 @@ function drawRepos() {
       el("b", "", repo.full_name),
       el("small", "", repo.default_branch || "No default branch"),
     );
-    list.append(el("div", "repoRow", privateIcon(), title, use));
+    list.append(
+      el(
+        "div",
+        "repoRow",
+        repo.private ? privateIcon() : icon("github"),
+        title,
+        use,
+      ),
+    );
   }
   if (!list.childElementCount)
     list.append(
@@ -777,7 +1093,7 @@ function drawRepos() {
         "",
         q
           ? "No matches in loaded repositories."
-          : "No private repositories found. Check the selected owner and repository permissions on GitHub.",
+          : "No repositories found. Check the selected owner and repository permissions on GitHub.",
       ),
     );
 }
@@ -832,6 +1148,7 @@ async function changeConnection(remove) {
   try {
     const response = await github(remove ? "disconnect" : "connect", data);
     state.githubAccess = remove ? "none" : "panel";
+    state.githubApp = "";
     state.githubVersion = remove ? "" : response.version;
     repos = [];
     libraryEpoch++;
@@ -853,11 +1170,102 @@ $("connect").onsubmit = (e) => {
 };
 $("remove").onclick = () => changeConnection(true);
 
+let stopLogs = () => {};
+function followLogs(name, source, output, run = "") {
+  stopLogs();
+  let active = true,
+    timer;
+  stopLogs = () => {
+    active = false;
+    clearTimeout(timer);
+  };
+  async function read() {
+    if (!active) return;
+    if (!document.hidden) {
+      try {
+        const text = await api(
+          "logs",
+          new URLSearchParams({ name, source, run }),
+        );
+        if (!active) return;
+        const scroll =
+          output.scrollHeight - output.scrollTop <= output.clientHeight + 32;
+        if (output.id === "buildTail") output.hidden = !text;
+        output.textContent =
+          text ||
+          (source === "app"
+            ? "Waiting for application output…"
+            : "No build output for this site in memory.");
+        if (scroll) output.scrollTop = output.scrollHeight;
+      } catch (e) {
+        if (active && output.id !== "buildTail") output.textContent = e.message;
+      }
+    }
+    if (active) timer = setTimeout(read, 2500);
+  }
+  read();
+}
+function logViewer(site) {
+  const box = el("details", "logs", el("summary", "", "Live logs"));
+  const output = el("pre", "console");
+  output.tabIndex = 0;
+  let selected = site.ExternalEnv ? "build" : "app";
+  const app = btn("Application", () => show("app"));
+  app.disabled = !!site.ExternalEnv;
+  const build = btn("Last build", () => show("build"));
+  const pause = btn("Pause", () => {
+    if (pause.textContent === "Resume") show(selected);
+    else {
+      stopLogs();
+      pause.textContent = "Resume";
+    }
+  });
+  function show(source) {
+    selected = source;
+    app.setAttribute("aria-pressed", String(source === "app"));
+    build.setAttribute("aria-pressed", String(source === "build"));
+    output.textContent = "";
+    pause.textContent = "Pause";
+    followLogs(site.Name, source, output);
+  }
+  box.append(
+    el("div", "row", app, build, pause),
+    output,
+    el(
+      "small",
+      "",
+      site.ExternalEnv
+        ? "Application logs are available on the host."
+        : "Updates every 2.5 seconds. Logs may contain sensitive data.",
+    ),
+  );
+  box.ontoggle = () => {
+    if (!box.isConnected || working) return;
+    if (box.open) show(selected);
+    else stopLogs();
+  };
+  return box;
+}
+
 async function perform(action, body) {
   if (working) return;
   working = true;
   const start = location.hash;
   const name = body.get("name");
+  const watch =
+    action === "redeploy" ||
+    (action === "deploy" && body.get("type") === "github");
+  const output = $("buildTail");
+  output.hidden = true;
+  output.textContent = "";
+  const viewer = $("details").querySelector(".logs");
+  if (viewer) viewer.open = false;
+  stopLogs();
+  const run = watch ? crypto.randomUUID() : "";
+  if (watch) {
+    body.set("run", run);
+    followLogs(name, "build", output, run);
+  }
   $("error").textContent = "";
   $("progress").hidden = false;
   $("progress").textContent =
@@ -868,7 +1276,9 @@ async function perform(action, body) {
     }[action] || "Preparing deployment";
   $("progress").scrollIntoView({ block: "nearest" });
   const controls = Array.from(
-    workspace.querySelectorAll("button:enabled,input:enabled,select:enabled"),
+    workspace.querySelectorAll(
+      "button:enabled,input:enabled,select:enabled,textarea:enabled",
+    ),
   );
   controls.forEach((c) => (c.disabled = true));
   const interval = setInterval(async () => {
@@ -894,6 +1304,16 @@ async function perform(action, body) {
     flashError(e.message);
   } finally {
     clearInterval(interval);
+    stopLogs();
+    if (!ok && watch) {
+      try {
+        output.textContent = await api(
+          "logs",
+          new URLSearchParams({ name, source: "build", run }),
+        );
+        output.hidden = !output.textContent;
+      } catch {}
+    }
     working = false;
     controls.forEach((c) => (c.disabled = false));
     $("progress").hidden = true;
@@ -931,7 +1351,14 @@ function manage(s) {
           ["Branch", g.branch],
           ["Build", g.build],
           ...(g.directory ? [["Project folder", g.directory]] : []),
-          ["Auto deploy", g.auto ? "Every 5 minutes" : "Off"],
+          [
+            "Auto deploy",
+            g.auto
+              ? state.githubApp
+                ? "On push + polling"
+                : "Every 5 minutes"
+              : "Off",
+          ],
         ]
       : []),
     ["Health check", s.Health],
@@ -1020,6 +1447,7 @@ function manage(s) {
     ),
   );
   right.append(rollback, confirmBox);
+  left.append(logViewer(s));
   if (s.Blocked)
     left.append(
       el(
@@ -1080,8 +1508,10 @@ window.onhashchange = () => {
   render();
   window.scrollTo(0, 0);
 };
-if (sessionStorage.id) refresh();
-else
+if (sessionStorage.elevenDeploySession) refresh();
+else if (direct) {
+  $("login").hidden = $("signin").hidden = false;
+} else
   pair().catch((e) => {
     notice(e.message);
     $("again").hidden = false;

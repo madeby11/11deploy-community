@@ -27,6 +27,7 @@ const (
 )
 
 type Spec struct {
+	editEnv  bool
 	GitHub   *GitHubSource `json:"github,omitempty"`
 	Name     string        `json:"name"`
 	Domain   string        `json:"domain"`
@@ -51,16 +52,20 @@ type Site struct {
 	Previous *Release
 }
 type State struct {
-	Prefix    string
-	Public    bool
-	LocalPort int
-	Sites     map[string]Site
+	PanelDomain string `json:",omitempty"`
+	AdminID     string `json:",omitempty"`
+	Prefix      string
+	Public      bool
+	LocalPort   int
+	Sites       map[string]Site
 }
 type Host struct {
 	State
 	Root     string
 	lock     *os.File
 	progress func(string, string)
+	build    *logTail
+	buildRun string
 }
 
 func randomID(n int) string {
@@ -82,29 +87,16 @@ func (h *Host) validate(s *Spec) error {
 	if !nameRE.MatchString(s.Name) {
 		return errors.New("use a lowercase site name starting with a letter, up to 31 characters")
 	}
+	if err := h.validateDomain(s.Name, s.Domain); err != nil {
+		return err
+	}
+	if s.Domain == h.PanelDomain {
+		return errors.New("domain reserved for the management panel")
+	}
 	d := s.Domain
-	if len(d) > 253 || (d != "localhost" && !strings.Contains(d, ".")) {
-		return errors.New("enter a valid hostname")
-	}
-	for _, part := range strings.Split(d, ".") {
-		if !labelRE.MatchString(part) {
-			return errors.New("invalid hostname label")
-		}
-	}
-	if h.Public && (d == "localhost" || strings.HasSuffix(d, ".localhost") || strings.HasSuffix(d, ".test") || !regexp.MustCompile(`\.[a-z][a-z0-9-]+$`).MatchString(d)) {
-		return errors.New("public mode requires a real DNS name")
-	}
-	if !h.Public && d != "localhost" && !strings.HasSuffix(d, ".localhost") && !strings.HasSuffix(d, ".test") {
-		return errors.New("use localhost, *.localhost or *.test in local mode")
-	}
-	for name, site := range h.Sites {
-		if name != s.Name && site.Active.Domain == d {
-			return fmt.Errorf("domain already assigned to %s", name)
-		}
-	}
 	if old, ok := h.Sites[s.Name]; ok {
 		a := old.Active
-		if a.Postgres != s.Postgres || a.Data != s.Data || a.Domain != d || a.EnvFile != s.EnvFile {
+		if a.Postgres != s.Postgres || a.Data != s.Data || a.Domain != d || (a.EnvFile != s.EnvFile && !(s.editEnv && h.editable(a.Spec) && h.editable(*s))) {
 			return errors.New("domain, credentials and persistent storage must match the existing site")
 		}
 	}
@@ -132,6 +124,28 @@ func (h *Host) validate(s *Spec) error {
 		info, err := os.Stat(s.EnvFile)
 		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || !filepath.IsAbs(s.EnvFile) {
 			return errors.New("envFile must be an absolute path to a private file (0600)")
+		}
+	}
+	return nil
+}
+func (h *Host) validateDomain(owner, d string) error {
+	if len(d) > 253 || (d != "localhost" && !strings.Contains(d, ".")) {
+		return errors.New("enter a valid hostname")
+	}
+	for _, part := range strings.Split(d, ".") {
+		if !labelRE.MatchString(part) {
+			return errors.New("invalid hostname label")
+		}
+	}
+	if h.Public && (d == "localhost" || strings.HasSuffix(d, ".localhost") || strings.HasSuffix(d, ".test") || !regexp.MustCompile(`\.[a-z][a-z0-9-]+$`).MatchString(d)) {
+		return errors.New("public mode requires a real DNS name")
+	}
+	if !h.Public && d != "localhost" && !strings.HasSuffix(d, ".localhost") && !strings.HasSuffix(d, ".test") {
+		return errors.New("use localhost, *.localhost or *.test in local mode")
+	}
+	for name, site := range h.Sites {
+		if name != owner && site.Active.Domain == d {
+			return fmt.Errorf("domain already assigned to %s", name)
 		}
 	}
 	return nil
@@ -169,6 +183,9 @@ func (h *Host) config() []byte {
 	fmt.Fprintf(&b, "# %s\n{\n  admin localhost:2019\n}\n", state)
 	// A fallback keeps Caddy's HTTP listener available before the first site.
 	b.WriteString(":80 {\n  respond 404\n}\n")
+	if h.Public && h.PanelDomain != "" && h.AdminID != "" {
+		fmt.Fprintf(&b, "%s {\n  reverse_proxy unix//etc/caddy/panel.sock\n}\n", h.PanelDomain)
+	}
 	for _, name := range h.names() {
 		a := h.Sites[name].Active
 		host := a.Domain
@@ -233,6 +250,10 @@ func dockerIO(in io.Reader, out io.Writer, timeout time.Duration, args ...string
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = in
 	cmd.Stdout = out
+	if args[0] == "build" {
+		cmd.Stderr = out
+		cmd.Env = append(os.Environ(), "BUILDKIT_PROGRESS=plain")
+	}
 	// Do not include Docker output or environment values in errors.
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {

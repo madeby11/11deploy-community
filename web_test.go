@@ -86,7 +86,7 @@ func TestOpenAPIRoutes(t *testing.T) {
 	}
 	// Every handler route has an explicit path literal in these files.
 	want := map[string]bool{}
-	for _, file := range []string{"web.go", "connections.go"} {
+	for _, file := range []string{"web.go", "connections.go", "admin.go"} {
 		src, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func TestOpenAPIRoutes(t *testing.T) {
 		if !want[path] || len(methods) != 1 || op.OperationID == "" {
 			t.Errorf("unexpected operation %s %s", method, path)
 		}
-		protected := path != "/healthz" && path != "/api/pair"
+		protected := path != "/healthz" && path != "/api/pair" && path != "/api/login" && path != "/api/passkey/begin" && path != "/api/passkey/finish"
 		if protected != (len(op.Security) > 0) {
 			t.Errorf("wrong session requirement for %s", path)
 		}

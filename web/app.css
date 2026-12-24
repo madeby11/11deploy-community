@@ -1138,3 +1138,201 @@ details .columns,
   margin-top: 16px;
   font-weight: 600;
 }
+
+#signin {
+  max-width: 390px;
+}
+#signin label,
+#signin button {
+  display: flex;
+  width: 100%;
+  margin-top: 12px;
+}
+#signin label {
+  flex-direction: column;
+}
+#signin button {
+  min-height: 42px;
+}
+#loginError,
+#keyResult {
+  font-size: 14px;
+  margin-top: 12px;
+}
+#loginError {
+  color: var(--destructive-foreground);
+}
+#host {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+  padding-bottom: 21px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.hostHead,
+.hostHead strong,
+.gauge div,
+#keyForm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.hostHead strong {
+  font-size: 15px;
+  color: var(--foreground);
+}
+.hostMeta {
+  margin-left: auto;
+}
+#keys {
+  min-height: 30px;
+  font-size: 12px;
+}
+#usage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 0.8fr;
+  gap: clamp(16px, 4vw, 64px);
+  margin-top: 16px;
+}
+.gauge div {
+  justify-content: space-between;
+}
+.gauge strong,
+.gauge b {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.gauge progress {
+  display: block;
+  appearance: none;
+  background: var(--accent);
+  accent-color: var(--success);
+  border: 0;
+  border-radius: 4px;
+  width: 100%;
+  height: 6px;
+  margin: 11px 0;
+  overflow: hidden;
+}
+.gauge progress::-webkit-progress-bar {
+  background: var(--accent);
+}
+.gauge progress::-webkit-progress-value {
+  background: var(--success);
+  border-radius: 4px;
+}
+.gauge progress::-moz-progress-bar {
+  background: var(--success);
+  border-radius: 4px;
+}
+.gauge span {
+  font-size: 12px;
+}
+.rss b {
+  display: block;
+  font-size: 20px;
+  line-height: 28px;
+}
+#keyForm {
+  align-items: end;
+  padding: 18px;
+  background: var(--muted);
+  margin-top: 14px;
+  border-radius: 10px;
+  color: var(--foreground);
+}
+#keyForm p {
+  flex-basis: 100%;
+}
+#keyForm label {
+  min-width: 0;
+  flex: 1 1 208px;
+}
+@media (max-width: 760px) {
+  #usage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+  .hostMeta {
+    margin-left: 0;
+    order: 2;
+    flex-basis: 100%;
+  }
+  #keys {
+    margin-left: auto;
+  }
+}
+
+#domains {
+  min-height: 30px;
+  font-size: 12px;
+}
+#domainForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-top: 16px;
+}
+#domainForm small {
+  flex-basis: 100%;
+}
+#domainForm label {
+  flex: 1;
+  max-width: 360px;
+}
+#envNames,
+#envCount {
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+}
+#envGroup textarea,
+.console {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  margin: 10px 0 0;
+  border-radius: 10px;
+  padding: 12px;
+}
+#envGroup textarea {
+  background: var(--muted);
+  border: 1px solid var(--input);
+  color: inherit;
+}
+.console {
+  background: #141918;
+  color: #d9ebe3;
+  max-height: 320px;
+  overflow: auto;
+  min-height: 96px;
+  tab-size: 2;
+}
+#install,
+#appSetup,
+#tokenSetup,
+#envNames:not(:empty),
+#envGroup,
+#advanced,
+.logs {
+  margin-top: 16px;
+}
+#appSetup small,
+.logs .row {
+  margin-top: 10px;
+}
+.logs .row {
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.logs [aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--foreground);
+}

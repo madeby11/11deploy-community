@@ -1,5 +1,16 @@
 # 11Deploy
 
+[![MIT License](https://img.shields.io/badge/license-MIT-171d1c)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.26%2B-007d9c)](go.mod)
+[![Linux](https://img.shields.io/badge/Linux-amd64%20%7C%20arm64-ffb4ae)](#install-on-linux)
+
+[Install](#install-on-linux) · [Sign in](#choose-how-to-sign-in) · [Deploy from GitHub](#deploy-from-github) · [Server usage](#server-usage) · [API reference](https://11sys.co/11deploy/reference)
+
+![11Deploy dashboard showing host resources, site health and GitHub auto deploy](docs/dashboard.webp)
+
+*Community panel with illustrative sites and usage data.*
+
+
 Deploy GitHub projects, static sites and trusted Docker images to a single Linux host. A Go
 binary includes the CLI and the browser panel. Caddy handles routing and
 automatic HTTPS in public mode. See [the architecture decision](docs/architecture.md).
@@ -14,13 +25,13 @@ host, current Docker Engine and a local Unix socket.
 
 [11Deploy](https://11sys.co/11deploy) · [Setup guide](https://11sys.co/11deploy/docs) · [Panel API](https://11sys.co/11deploy/api)
 
-The public API page is a reference. Management requests go to the local
-panel over your SSH tunnel. The public website has no access to your VPS.
+The public API page is a reference. Management requests go to your panel
+over HTTPS or an SSH tunnel. The public website has no access to your VPS.
 
 The 11SYS one-click installer is gated until a fresh VPS has installed
 the signed release from the public origin.
 It installs the signed stable build, public site gateway
-and scheduled backups and updates. The management interface stays on loopback.
+and scheduled backups and updates. The panel stays on loopback until you enable a dedicated HTTPS hostname.
 Once connected, open **Docs** for the setup guide and update preference, or
 **API** for the internal panel API. The guide also works before pairing.
 See [updates and recovery](docs/updates.md) for installation and publishing details.
@@ -28,7 +39,7 @@ See [updates and recovery](docs/updates.md) for installation and publishing deta
 ## Install on Linux
 
 Requires systemd, Docker Engine, Bash and an x86-64 or ARM64 machine. Build the
-two archives with Go 1.25 or newer using `./scripts/build.sh`. Extract the matching
+two archives with Go 1.26 or newer using `./scripts/build.sh`. Extract the matching
 archive into a new directory on the target machine. Run one of these commands
 from that directory as root on a fresh installation.
 
@@ -46,6 +57,34 @@ timer at 03:15 host time. It does not provision DNS, install Docker, configure
 SSH, or open firewall ports. Public mode needs DNS pointing at the host and
 inbound TCP 80 and 443. Verify the external HTTPS response separately.
 
+## Choose how to sign in
+
+### HTTPS with password or passkey
+
+[Preview the sign-in screen](docs/signin.webp)
+
+On a public installation, point a dedicated DNS name at the VPS. Use a fresh
+hostname under your control that has never served an application. Replace
+`operator` and `panel.example.com` and run once in a terminal on the VPS.
+
+```sh
+sudo 11deploy admin operator panel.example.com
+```
+
+Enter a unique 15–256 character password at the hidden prompt. Once Caddy
+has obtained a certificate, open **https://panel.example.com** with your own
+hostname. Sign in, open **Sites → Passkeys**, confirm your password and
+choose **Add passkey**. The next sign-in can use either method. A passkey
+requires browser support and device verification. **Remove all passkeys**
+ends other HTTPS sessions. SSH approval remains available independently.
+
+For recovery, `sudo 11deploy admin reset operator panel.example.com` replaces
+the account, invalidates HTTPS sessions and clears passkeys. Run
+`sudo 11deploy admin off` to return to SSH only. Retire the panel hostname
+from DNS before reassigning it. Keep port 11911 private in both modes.
+
+### Private SSH tunnel (default)
+
 Use an SSH tunnel from your workstation. Replace HOST with your own SSH target.
 
 ```sh
@@ -55,8 +94,22 @@ ssh -N -L 11911:127.0.0.1:11911 HOST
 Open **http://127.0.0.1:11911** in your browser. Run the approval command
 shown there as the operator on the host, using sudo if needed. Approval requests
 expire after three minutes. Sessions last eight hours or until sign-out or
-service restart. The panel is never published through Caddy. For local mode
+service restart. For local mode
 forward port 11880 as well to open sites from another computer.
+
+## Server usage
+
+**Sites → Server** refreshes every five seconds while visible. CPU needs two
+samples. Memory uses Linux MemAvailable. Disk covers the filesystem holding
+11Deploy state. Panel RSS counts this process alone. It excludes the gateway,
+Docker, builds and app containers. Unavailable values appear as a dash.
+
+For a repeatable comparison, use the same fresh Linux VM size, image, Docker
+version and site for each deployment tool. Record whole-host memory before
+installation, after five idle minutes and during the same build. Check disk
+and CPU over the same interval. Compare multiple runs and record the tool
+versions. [Published sizing guidance](https://11sys.co/11deploy#compare)
+helps you pick a starting machine.
 
 ## Try it locally
 
@@ -104,10 +157,37 @@ Builds have a 15-minute timeout. Archives are limited to 32 MiB compressed,
 rejected. Keep secrets outside the repository. Submodules and Git LFS
 objects are not fetched separately.
 
+### Automatic subdomains, runtime variables and logs
+
+- Point a wildcard such as `*.apps.example.com` to the public host. Save
+  `apps.example.com` under **Sites → Site domain**. New sites suggest a
+  hostname from the site name. Change it before deploying if needed.
+- For Dockerfile and image deployments, **Runtime variables** accepts
+  `KEY=value` or `-KEY` per line. Unlisted keys are preserved. The panel
+  shows names only. Release-specific files have mode 0600 and are stored
+  unencrypted on the host. Rollback restores the previous environment.
+  Keep a separate secure copy for disaster recovery. CLI env files remain
+  host-managed. Values are never supplied as build arguments.
+- Open **Live logs** on a site for recent application output or the last
+  panel build. Each view is capped at 64 KiB. Build output is kept in
+  memory for one deployment. For host-managed env files use Docker logs
+  on the host. Treat all output as sensitive even with masking enabled.
+
 ### Connect a private repository
 
+On the HTTPS panel, choose **GitHub → Create GitHub App** and confirm on
+GitHub in the same tab. After returning, choose **Install app on GitHub**,
+select repositories in your personal account and refresh the list. This
+private app requests read access to contents and push events. Its private
+key and webhook secret stay in the protected panel connection file.
+Installation tokens renew automatically. Disconnecting removes local
+access. Uninstall or delete the app separately on GitHub.
+
+For a personal access token, including over the SSH tunnel:
+
+
 1. Open **GitHub** in the navigation bar or choose **Connect GitHub** on
-   the new site page. Use the paired loopback panel through your SSH tunnel.
+   the new site page. Sign in over HTTPS or pair through your SSH tunnel.
 2. Follow the link to create a fine-grained personal access token. Select
    the repository owner, only the repositories you need and read-only
    **Contents** access. Paste it in the masked field and select **Connect
@@ -133,7 +213,7 @@ directory, mode 0600, owned by the operator. This file takes precedence.
 While present, the panel cannot change or remove the connection. Remove
 any previous panel connection before switching to host management.
 Keep both files out of builds, application environments and source control.
-Every paired operator can deploy from every repository the credential
+Every signed-in operator can deploy from every repository the credential
 can access.
 
 Only connect trusted repositories and branches. Anyone who can push to a
@@ -166,8 +246,9 @@ npm output folder. The app's `port` and `health` remain top-level fields.
 ### Automatic updates and failure handling
 
 With **Auto deploy** on, the running panel service checks the selected
-branch every five minutes over outbound HTTPS. No public webhook or open
-browser is required. A busy host can defer an update to the next check.
+branch every five minutes over outbound HTTPS. Signed GitHub App pushes to
+`/hooks/github` on the HTTPS panel also trigger a branch check. Polling
+works without inbound webhooks or an open browser. A busy host can defer an update to the next check.
 The service pins the repository ID, branch and build method, then downloads
 the archive by exact commit. Several pushes between checks yield one
 deployment of the latest head. GitHub access failures are retried. A bad
@@ -216,7 +297,7 @@ using a single non-empty value without surrounding whitespace. The application
 receives this variable and PGHOST=db, PGUSER=postgres, PGDATABASE=postgres.
 Use the password explicitly in your app. Changing the file does not rotate an
 existing database password. Keep an independent protected copy. The data
-volume mounts at /data. Domain, envFile path and persistence choices stay fixed
+volume mounts at /data. Domain, host-managed envFile path and persistence choices stay fixed
 across releases. Use immutable image tags or digests. Docker reuses cached tags.
 App limits are one CPU, 512 MiB RAM and 256 processes.
 

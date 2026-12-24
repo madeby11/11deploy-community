@@ -253,12 +253,28 @@ FROM scratch
 COPY --from=base / /
 COPY index.html /srv/
 EXPOSE 8080
-CMD ["caddy","file-server","--listen",":8080","--root","/srv"]
+CMD ["sh","-c","echo ready $MARKER >&2; exec caddy file-server --listen :8080 --root /srv"]
 `, "index.html": "dockerfile"}
-	must(h.deploy(spec, ""))
+	h.build = &p.build
+	secret := randomID(16)
+	must(h.deployWithEnv(spec, "MARKER="+secret))
 	live := h.Sites["demo"].Active
 	if live.GitHub.Build != "dockerfile" || live.Port != 8080 {
 		t.Fatal("Dockerfile detection")
+	}
+	if p.build.text("demo", "") == "" || query("exec", h.app(live), "printenv", "MARKER") != secret {
+		t.Fatal("missing build output or environment")
+	}
+	logs, err := h.appLogs(t.Context(), "demo")
+	must(err)
+	if logs == "" || strings.Contains(logs, secret) {
+		t.Fatal("application output missing or unsafe")
+	}
+	spec.EnvFile = live.EnvFile
+	must(h.deployWithEnv(spec, "MARKER=changed"))
+	must(h.rollback("demo"))
+	if h.Sites["demo"].Active.EnvFile != live.EnvFile || query("exec", h.app(live), "printenv", "MARKER") != secret {
+		t.Fatal("rollback lost runtime variables")
 	}
 	spec.Port = 8080
 	f.files["Dockerfile"] = `FROM caddy:2
@@ -269,7 +285,7 @@ CMD ["sh","-c","(sleep 2; rm /srv/index.html) & exec caddy file-server --listen 
 		t.Fatal("traffic was not restored", err)
 	}
 	f.files = map[string]string{"package.json": `{"scripts":{"build":"mkdir dist && echo npm > dist/index.html"}}`, "package-lock.json": `{"lockfileVersion":3,"packages":{"":{}}}`}
-	must(h.deploy(spec, ""))
+	must(h.deployWithEnv(spec, "-MARKER"))
 	a := h.Sites["demo"].Active
 	if a.GitHub.Build != "npm" || !h.routed(a) {
 		t.Fatal("npm build failed")

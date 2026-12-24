@@ -24,6 +24,7 @@ func githubAccess(root string) string {
 }
 
 type panelCredential struct {
+	App     *githubApp `json:",omitempty"`
 	Version string
 	Token   string
 }
@@ -64,6 +65,9 @@ func githubToken(root string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if saved.App != nil {
+			return saved.appToken()
+		}
 		value = saved.Token
 	default:
 		return "", nil
@@ -81,7 +85,7 @@ type privateRepository struct {
 	ID      int64  `json:"id"`
 }
 
-func privateRepos(token string, page int) (map[string]any, error) {
+func listRepos(token string, page int, app bool) (map[string]any, error) {
 	if token == "" {
 		return nil, errors.New("connect GitHub to browse private repositories")
 	}
@@ -89,33 +93,43 @@ func privateRepos(token string, page int) (map[string]any, error) {
 		return nil, errors.New("invalid page number")
 	}
 	endpoint := fmt.Sprintf("user/repos?visibility=private&sort=pushed&per_page=30&page=%d", page)
+	if app {
+		endpoint = fmt.Sprintf("installation/repositories?per_page=30&page=%d", page)
+	}
 	r, err := githubGET(token, endpoint)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
 	var list []privateRepository
-	if err = decodeGitHub(r, &list); err != nil {
+	if app {
+		var data struct{ Repositories []privateRepository }
+		if err = decodeGitHub(r, &data); err != nil {
+			return nil, err
+		}
+		list = data.Repositories
+	} else if err = decodeGitHub(r, &list); err != nil {
 		return nil, err
 	}
 	repos := []privateRepository{}
 	for _, repo := range list {
-		if repo.Private && repo.ID > 0 && repoRE.MatchString(repo.Name) {
+		if (app || repo.Private) && repo.ID > 0 && repoRE.MatchString(repo.Name) {
 			repos = append(repos, repo)
 		}
 	}
 	return map[string]any{"repos": repos, "more": len(list) == 30}, nil
 }
 
-// This handler is reachable only after the usual loopback, origin and
-// terminal-paired session checks. Accept secrets only in a bounded JSON body.
+// This handler is reachable only after the usual host, origin and
+// authenticated session checks. Accept secrets only in a bounded JSON body.
 func (p *panel) githubAction(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Token   string
-		Version string
-		Repo    string
-		Branch  string
-		Page    int
+		Token       string
+		Version     string
+		Repo        string
+		Branch      string
+		Page        int
+		Code, State string
 	}
 	if r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in) != nil {
 		http.Error(w, "invalid GitHub request", 400)
@@ -124,11 +138,18 @@ func (p *panel) githubAction(w http.ResponseWriter, r *http.Request) {
 	var out any
 	var err error
 	switch r.URL.Path {
+	case "/api/github/app/start", "/api/github/app/finish":
+		out, err = p.registerApp(r, in.Code, in.State)
+		if errors.Is(err, errAppBusy) {
+			http.Error(w, err.Error(), 409)
+			return
+		}
 	case "/api/github/repos":
 		var token string
 		token, err = githubToken(p.root)
 		if err == nil {
-			out, err = privateRepos(token, in.Page)
+			c, _ := savedConnection(p.root)
+			out, err = listRepos(token, in.Page, githubAccess(p.root) == "panel" && c.App != nil)
 		}
 	case "/api/github/check":
 		source := GitHubSource{Repo: in.Repo, Branch: in.Branch}
@@ -171,7 +192,7 @@ func (p *panel) githubAction(w http.ResponseWriter, r *http.Request) {
 			}
 			// Authenticate and verify listing before making the credential durable.
 			var page map[string]any
-			page, err = privateRepos(token, 1)
+			page, err = listRepos(token, 1, false)
 			if err == nil {
 				saved := panelCredential{Version: randomID(16), Token: token}
 				b, _ := json.Marshal(saved)

@@ -7,6 +7,19 @@ serves an embedded web panel on loopback. A terminal approval grants one
 browser session access to the same operations as the CLI. The proxy needs
 no Docker socket. No central database or cluster is required.
 
+## Panel access
+
+The default loopback listener requires terminal pairing. A public installation
+can optionally add a dedicated Caddy hostname. Its HTTPS requests reach a
+private Unix socket with an exact Host and Origin check. The local health
+check and pairing endpoint stay on loopback. An interactive CLI prompt creates
+one administrator. A random salt and Argon2id digest (32 MiB, two passes,
+one lane) and WebAuthn credentials live in an owner-only file outside site
+backups. The browser stores an eight-hour bearer ID in session storage.
+Password checks allow six failed attempts per minute per panel. Discoverable
+passkeys require user verification and a one-use two-minute challenge.
+Resetting the account rotates the ID and invalidates its sessions and keys.
+
 ## Boundaries
 
 - One Caddy gateway owns HTTP and HTTPS and persists its certificate data.
@@ -47,7 +60,7 @@ the site. A separate bounded activity file is informational. It never
 controls deployment. Read-only status uses an atomic snapshot so a build
 does not block the dashboard.
 
-A paired browser can supply a fine-grained token through a bounded JSON
+An authenticated browser can supply a fine-grained token through a bounded JSON
 request. The panel verifies private repository listing before atomically
 saving the credential outside the gateway and release state. Disconnect
 checks a separate, random connection version under the host lock. A stale
