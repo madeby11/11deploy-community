@@ -99,6 +99,15 @@
         <section id="domain">
           <h2>Point a domain</h2>
           <p>
+            For automatic subdomains, point <code>*.apps.example.com</code> to
+            the VPS once. On <b>Sites → Site domain</b>, save
+            <code>apps.example.com</code>. A new site named
+            <code>studio</code> will suggest
+            <code>studio.apps.example.com</code>. You can edit the suggestion
+            before deploying. Existing sites keep their addresses. 11Deploy does
+            not change DNS.
+          </p>
+          <p>
             At your DNS provider, add an A record for a new hostname such as
             <code>app.example.com</code> pointing to the VPS IPv4 address. Only
             add an AAAA record if IPv6 reaches the same server. Keep TCP ports
@@ -121,9 +130,14 @@
             <li>
               <b>GitHub</b> accepts a trusted repository URL or
               <code>owner/repo</code>. For private code choose
-              <b>Connect GitHub</b>, grant a fine-grained token read-only
-              Contents access to selected repositories, then pick a project.
-              Every signed-in operator can use this connection.
+              <b>Connect GitHub</b>. From the HTTPS panel, choose
+              <b>Create GitHub App</b>, confirm on GitHub and return in the same
+              tab within ten minutes. Select <b>Install app on GitHub</b>,
+              choose repositories on your personal account, then refresh the
+              list here. Alternatively choose
+              <b>Use a personal access token</b> with read-only Contents for
+              selected repositories. This also works over SSH. Every signed-in
+              operator can use this connection.
             </li>
             <li>
               <b>Upload</b> accepts HTML or a ZIP with
@@ -139,6 +153,20 @@
             </li>
           </ol>
           <p>
+            For Dockerfiles or images, open <b>Runtime variables</b>. Add one
+            <code>KEY=value</code> per line or remove a key with
+            <code>-KEY</code>. Unlisted keys stay unchanged. Variables apply at
+            runtime only. Values are stored in private files on the server. Keep
+            a separate secure copy for restores. Rollback restores the previous
+            release’s environment.
+          </p>
+          <p>
+            Open a site and expand <b>Live logs</b> to see the active container
+            or recent build. The panel keeps only its latest build in memory.
+            Logs may contain sensitive output. Avoid printing credentials in
+            builds or applications.
+          </p>
+          <p>
             Only deploy code you trust. Applications share the VPS with the
             operator. Keep unrelated customers on separate hosts.
           </p>
@@ -147,10 +175,11 @@
           <h2>Choose how updates work</h2>
           <p>
             <b>Site updates.</b> For a GitHub site, <b>Auto deploy</b> checks
-            the selected branch every five minutes. Use <b>Manage</b> to pause
-            or enable it. 11Deploy checks the new release before switching
-            traffic and tries to restore the previous route if a check fails
-            after the switch.
+            the selected branch every five minutes. A signed GitHub App push
+            also triggers a check when your HTTPS panel is reachable. Use
+            <b>Manage</b> to pause or enable it. 11Deploy checks the new release
+            before switching traffic and tries to restore the previous route if
+            a check fails after the switch.
           </p>
           <p>
             <b>11Deploy updates.</b> One-click installations check the signed

@@ -135,6 +135,15 @@ Authorization: Bearer &lt;session-id&gt;</code></pre>
             </li>
           </ul>
           <p>
+            Send <code>base</code> (current domainSuffix) and
+            <code>suffix</code> to <code>/api/domains</code> to set the default.
+            Deploy can omit domain when a default or current domain exists. The
+            optional <code>environment</code> field edits runtime variables with
+            one KEY=value or -KEY per line. The status response includes
+            variable names only. Send name and source (app or build) to
+            <code>/api/logs</code> for a bounded text tail as a JSON string.
+          </p>
+          <p>
             <code>/api/redeploy</code> takes name and base.
             <code>/api/auto</code> takes name, base, baseAuto and
             <code>auto=on</code> or <code>auto=off</code>.
@@ -146,6 +155,14 @@ Authorization: Bearer &lt;session-id&gt;</code></pre>
         </section>
         <section id="github">
           <h2>GitHub connection</h2>
+          <p>
+            On the HTTPS panel, post an empty JSON object to
+            <code>/api/github/app/start</code>. Submit the manifest to GitHub
+            with state and send the callback code and state to
+            <code>/api/github/app/finish</code> in the same session. GitHub
+            delivers signed push events to <code>/hooks/github</code> outside
+            the session API. Only matching auto-deploy branches trigger checks.
+          </p>
           <p>
             Send exactly <code>Content-Type: application/json</code>. Bodies are
             limited to 8192 bytes. <code>/api/github/check</code> accepts repo

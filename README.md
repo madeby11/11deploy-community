@@ -157,7 +157,34 @@ Builds have a 15-minute timeout. Archives are limited to 32 MiB compressed,
 rejected. Keep secrets outside the repository. Submodules and Git LFS
 objects are not fetched separately.
 
+### Automatic subdomains, runtime variables and logs
+
+- Point a wildcard such as `*.apps.example.com` to the public host. Save
+  `apps.example.com` under **Sites → Site domain**. New sites suggest a
+  hostname from the site name. Change it before deploying if needed.
+- For Dockerfile and image deployments, **Runtime variables** accepts
+  `KEY=value` or `-KEY` per line. Unlisted keys are preserved. The panel
+  shows names only. Release-specific files have mode 0600 and are stored
+  unencrypted on the host. Rollback restores the previous environment.
+  Keep a separate secure copy for disaster recovery. CLI env files remain
+  host-managed. Values are never supplied as build arguments.
+- Open **Live logs** on a site for recent application output or the last
+  panel build. Each view is capped at 64 KiB. Build output is kept in
+  memory for one deployment. For host-managed env files use Docker logs
+  on the host. Treat all output as sensitive even with masking enabled.
+
 ### Connect a private repository
+
+On the HTTPS panel, choose **GitHub → Create GitHub App** and confirm on
+GitHub in the same tab. After returning, choose **Install app on GitHub**,
+select repositories in your personal account and refresh the list. This
+private app requests read access to contents and push events. Its private
+key and webhook secret stay in the protected panel connection file.
+Installation tokens renew automatically. Disconnecting removes local
+access. Uninstall or delete the app separately on GitHub.
+
+For a personal access token, including over the SSH tunnel:
+
 
 1. Open **GitHub** in the navigation bar or choose **Connect GitHub** on
    the new site page. Sign in over HTTPS or pair through your SSH tunnel.
@@ -219,8 +246,9 @@ npm output folder. The app's `port` and `health` remain top-level fields.
 ### Automatic updates and failure handling
 
 With **Auto deploy** on, the running panel service checks the selected
-branch every five minutes over outbound HTTPS. No public webhook or open
-browser is required. A busy host can defer an update to the next check.
+branch every five minutes over outbound HTTPS. Signed GitHub App pushes to
+`/hooks/github` on the HTTPS panel also trigger a branch check. Polling
+works without inbound webhooks or an open browser. A busy host can defer an update to the next check.
 The service pins the repository ID, branch and build method, then downloads
 the archive by exact commit. Several pushes between checks yield one
 deployment of the latest head. GitHub access failures are retried. A bad
@@ -269,7 +297,7 @@ using a single non-empty value without surrounding whitespace. The application
 receives this variable and PGHOST=db, PGUSER=postgres, PGDATABASE=postgres.
 Use the password explicitly in your app. Changing the file does not rotate an
 existing database password. Keep an independent protected copy. The data
-volume mounts at /data. Domain, envFile path and persistence choices stay fixed
+volume mounts at /data. Domain, host-managed envFile path and persistence choices stay fixed
 across releases. Use immutable image tags or digests. Docker reuses cached tags.
 App limits are one CPU, 512 MiB RAM and 256 processes.
 
